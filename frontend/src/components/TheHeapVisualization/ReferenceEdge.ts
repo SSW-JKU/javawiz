@@ -1,3 +1,4 @@
+import { colors } from '@/helpers/colors'
 import { edgeIdentifier, type GraphvizNodeAndPort } from '@/identifiers/trace-identifiers'
 
 /** Color and line width of a reference arrow, as written into the DOT edge and later into its SVG shapes. */
@@ -9,13 +10,17 @@ export interface EdgeStyle {
 /** Matches the `penwidth` of the chart's default edge attributes. */
 export const NORMAL_EDGE_STYLE: EdgeStyle = { color: 'black', penwidth: '1.2' }
 const CHANGED_EDGE_STYLE: EdgeStyle = { color: 'red', penwidth: '2.0' }
-const HIGHLIGHTED_EDGE_STYLE: EdgeStyle = { color: '#eda167', penwidth: '2.0' }
+const HOVERED_EDGE_STYLE: EdgeStyle = { color: colors.hoveredEdge, penwidth: '2.0' }
+const HIGHLIGHTED_EDGE_STYLE: EdgeStyle = { color: colors.highlightEdge, penwidth: '2.0' }
 
 /**
- * Chooses the style of a reference arrow. A hovered arrow is orange even when its reference
- * changed in the last step, so the hover stays visible; otherwise a changed reference is red.
+ * Chooses the style of a reference arrow. The arrow of a hovered variable is orange, an arrow that is only
+ * highlighted is green. Both win over the red of a reference that changed in the last step, so the hover stays visible.
+ * Example: hovering the local `n` makes its own arrow orange; hovering the object `n` points to makes the same arrow green.
  */
-export function referenceEdgeStyle (highlighted: boolean, changed: boolean): EdgeStyle {
+export function referenceEdgeStyle (hovered: boolean, highlighted: boolean, changed: boolean): EdgeStyle {
+  if (hovered)
+    return HOVERED_EDGE_STYLE
   if (highlighted)
     return HIGHLIGHTED_EDGE_STYLE
   return changed ? CHANGED_EDGE_STYLE : NORMAL_EDGE_STYLE

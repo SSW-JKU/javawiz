@@ -1,0 +1,65 @@
+// How the frontend saves settings, layout, and editor text in the browser's local storage and restores them on start.
+// Render with: dot -Tsvg docs/diagrams/settings-save-and-restore.dot -o docs/diagrams/settings-save-and-restore.svg
+digraph settings_save_and_restore {
+    graph [bgcolor="#F7F9FC" color="#CBD5E1" fontcolor="#1F2937" fontname="Arial" fontsize=18
+        label=<JavaWiz settings — how they are saved and restored (browser local storage)<BR ALIGN="LEFT"/><FONT POINT-SIZE="11">solid arrows save, dashed arrows restore</FONT><BR ALIGN="LEFT"/>>
+        labelloc=t labeljust=l margin=0.18 nodesep=0.3 rankdir=LR ranksep=0.85
+        splines=spline compound=true newrank=true]
+    node [fontname="Arial" fontsize=10 margin="0.08,0.04" shape=box style="rounded,filled" fillcolor="#FFFFFF" color="#6B9DC8"]
+    edge [color="#64748B" fontcolor="#334155" fontname="Arial" fontsize=9 penwidth=1.15 arrowsize=0.68]
+
+    subgraph cluster_controls {
+        label="1  CONTROLS — what the user changes"
+        color="#9CC2E5" fontcolor="#1E4E79" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#EEF6FF"
+        overlay [label=<<B>Settings overlay</B><BR/><FONT POINT-SIZE="9">TheSettingsOverlay.vue:<BR/>JavaWiz-wide hover settings</FONT>>]
+        panels [label=<<B>View settings panels</B><BR/><FONT POINT-SIZE="9">Flowchart, Memory, Event History, Array,<BR/>List, and Tree View; controls bound<BR/>directly to the store's fields (v-model)</FONT>>]
+        toolbar [label=<<B>Layout control and view picker</B><BR/><FONT POINT-SIZE="9">JavaWiz toolbar</FONT>>]
+        editor [label=<<B>Editor</B><BR/><FONT POINT-SIZE="9">open files and their text</FONT>>]
+    }
+
+    subgraph cluster_stores {
+        label="2  STORES — in memory, save on every change"
+        color="#8FBF8F" fontcolor="#245C24" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#EEF8EE"
+        settingsStore [label=<<B>SettingsStore.ts</B><BR/><FONT POINT-SIZE="9">one reactive object, groups exposed with toRefs;<BR/>deep watch → saveSettings() writes all groups;<BR/>a refused write is ignored (defaults after restart)</FONT>>]
+        vizStore [label=<<B>VisualizationStore.ts</B><BR/><FONT POINT-SIZE="9">actions show(), hide(), changeLayout()<BR/>write right after changing the state;<BR/>a refused write is ignored</FONT>>]
+        fileListener [label=<<B>Home.vue file listener</B><BR/><FONT POINT-SIZE="9">fileManager.addListener;<BR/>skipped in the VS Code extension;<BR/>a refused write is ignored</FONT>>]
+    }
+
+    subgraph cluster_storage {
+        label="3  LOCAL STORAGE — per browser or IDE webview"
+        color="#C99A2E" fontcolor="#7A5A12" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#FFF8E6"
+        settingsKey [shape=note fillcolor="#FFF0C2" color="#C99A2E" label=<<B>JAVAWIZ_settings</B><BR/><FONT POINT-SIZE="9">one JSON object: hover, flowchart, memory,<BR/>history, array, list, tree</FONT>>]
+        layoutKey [shape=note fillcolor="#FFF0C2" color="#C99A2E" label=<<B>layout</B><BR/><FONT POINT-SIZE="9">number of the chosen layout</FONT>>]
+        placementKey [shape=note fillcolor="#FFF0C2" color="#C99A2E" label=<<B>visualizationIdsByPlacement</B><BR/><FONT POINT-SIZE="9">pane position → view id</FONT>>]
+        editorKey [shape=note fillcolor="#FFF0C2" color="#C99A2E" label=<<B>EDITOR_TEXT</B><BR/><FONT POINT-SIZE="9">[[file URI, content], …]</FONT>>]
+        legacyKeys [shape=note fillcolor="#F1F5F9" color="#94A3B8" label=<<B>Old separate keys — read only, no longer written</B><BR/><FONT POINT-SIZE="9">trueCaseLeft, ARRAY_show-args, ARRAY_only-current-stack,<BR/>ARRAY_highlight-indexes, ARRAY_indexes,<BR/>LIST_nextName / valName / prevName,<BR/>TREE_leftName / rightName / valueName / parentName</FONT>>]
+    }
+
+    subgraph cluster_restore {
+        label="4  RESTORE — on start"
+        color="#B39DDB" fontcolor="#4A2F80" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#F4F0FB"
+        loadSettings [label=<<B>loadSettings()</B><FONT POINT-SIZE="9"> — first use of the SettingsStore</FONT><BR/><FONT POINT-SIZE="9">1. copy of DEFAULT_SETTINGS<BR ALIGN="LEFT"/>2. old keys, overridden by groups in JAVAWIZ_settings<BR ALIGN="LEFT"/>3. mergeSavedSettings(): keep a saved value only if it has<BR ALIGN="LEFT"/>    the default's kind; drop unknown fields<BR ALIGN="LEFT"/>Missing or throwing storage, invalid JSON → defaults<BR ALIGN="LEFT"/></FONT>>]
+        vizState [label=<<B>VisualizationStore state()</B><BR/><FONT POINT-SIZE="9">layout: saved known layout, else DEFAULT_LAYOUT;<BR/>placements saved as a JSON object → hide all views,<BR/>then place the saved ids at the four pane positions<BR/>(unknown ids and other keys are ignored);<BR/>missing or throwing storage, invalid JSON → defaults</FONT>>]
+        homeMount [label=<<B>Home.vue on mount</B><BR/><FONT POINT-SIZE="9">VS Code extension → files from the extension,<BR/>EDITOR_TEXT not used;<BR/>example route → open the example instead<BR/>(cannot load → notification);<BR/>else parse EDITOR_TEXT (error → notification;<BR/>storage cannot be read → nothing loaded);<BR/>no files → default file</FONT>>]
+        reconcile [label=<<B>List and Tree View after each compile</B><BR/><FONT POINT-SIZE="9">reconcileClassSelections(): ticked classes the program has,<BR/>else detect classes; detected classes are never saved</FONT>>]
+    }
+
+    // Saving
+    overlay -> settingsStore [label="hover"]
+    panels -> settingsStore [label="flowchart, memory, history,\narray, list, tree"]
+    toolbar -> vizStore
+    editor -> fileListener [label="every edit"]
+
+    settingsStore -> settingsKey [label="JSON.stringify(settings)" color="#2F6FB0" fontcolor="#2F6FB0"]
+    vizStore -> layoutKey [label="changeLayout()" color="#2F6FB0" fontcolor="#2F6FB0"]
+    vizStore -> placementKey [label="show() / hide()" color="#2F6FB0" fontcolor="#2F6FB0"]
+    fileListener -> editorKey [color="#2F6FB0"]
+
+    // Restoring
+    settingsKey -> loadSettings [style=dashed color="#6A4BB0"]
+    legacyKeys -> loadSettings [style=dashed color="#94A3B8"]
+    layoutKey -> vizState [style=dashed color="#6A4BB0"]
+    placementKey -> vizState [style=dashed color="#6A4BB0"]
+    editorKey -> homeMount [style=dashed color="#6A4BB0"]
+    loadSettings -> reconcile [style=dashed color="#6A4BB0" label="list / tree class names"]
+}

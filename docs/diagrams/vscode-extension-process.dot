@@ -1,0 +1,82 @@
+// How the VS Code extension starts, runs, and ends a JavaWiz session.
+// Render with: dot -Tsvg docs/diagrams/vscode-extension-process.dot -o docs/diagrams/vscode-extension-process.svg
+digraph vscode_extension_process {
+    graph [bgcolor="#F7F9FC" color="#CBD5E1" fontcolor="#1F2937" fontname="Arial" fontsize=18
+        label="JavaWiz VS Code extension — how a session starts, runs, and ends"
+        labelloc=t labeljust=l margin=0.18 nodesep=0.3 rankdir=TB ranksep=0.45
+        splines=spline]
+    node [fontname="Arial" fontsize=10 margin="0.08,0.04" shape=box style="rounded,filled" fillcolor="#FFFFFF" color="#6B9DC8"]
+    edge [color="#64748B" fontcolor="#334155" fontname="Arial" fontsize=9 penwidth=1.15 arrowsize=0.68]
+
+    // ---------------------------------------------------------------- 1 activation
+    subgraph cluster_activate {
+        label="1  ACTIVATION — once per VS Code window (extension.ts activate())"
+        color="#9CC2E5" fontcolor="#1E4E79" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#EEF6FF"
+        activate [label=<<B>activate()</B><BR/><FONT POINT-SIZE="9">on a Java file, a workspace with Java files, a JavaWiz command,<BR/>or a restored panel; starts the log session (Log.ts), registers the commands</FONT>>]
+        watch [label=<<B>MainMethodContext.ts</B><BR/><FONT POINT-SIZE="9">asks redhat.java for main methods of the active file<BR/>→ context key <I>javawiz.activeFileHasMain</I>;<BR/>of all workspace files, again when a Java file changes on disk<BR/>→ context key <I>javawiz.filesWithMain</I> (Explorer menu)</FONT>>]
+        codelens [label=<<B>Codelens.ts</B><BR/><FONT POINT-SIZE="9">"Debug with JavaWiz" above each main method</FONT>>]
+        trigger [fillcolor="#DCEBFA" label=<<B>Debug with JavaWiz</B> (javawiz.start)<BR/><FONT POINT-SIZE="9">CodeLens, editor title Run menu, editor and Explorer<BR/>context menus, Command Palette, Ctrl+Shift+J</FONT>>]
+    }
+    activate -> watch
+    activate -> codelens
+    watch -> trigger [label="enables menus,\nshortcut"]
+    codelens -> trigger
+
+    // ---------------------------------------------------------------- 2 startup
+    subgraph cluster_start {
+        label="2  STARTUP — Extension.startDebug(), state notrunning → startup → running"
+        color="#C99A2E" fontcolor="#7A5A12" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#FFF8E6"
+        check [label=<<B>Check the file</B><BR/><FONT POINT-SIZE="9">the clicked file (Explorer, editor menus) or the active editor:<BR/>Java file with a main method (redhat.java);<BR/>otherwise an error message, running session kept</FONT>>]
+        endOld [label=<<B>endDebug()</B><BR/><FONT POINT-SIZE="9">ends a session that is still running</FONT>>]
+        editorsNew [label=<<B>new Editors()</B><BR/><FONT POINT-SIZE="9">watches edits of Java files<BR/>and the active editor;<BR/>a clicked file that no editor shows<BR/>opens in the first editor column</FONT>>]
+        console [label=<<B>Console.initialize()</B><BR/><FONT POINT-SIZE="9">opens the "Javawiz I/O terminal" (pseudoterminal)</FONT>>]
+        ports [label=<<B>portfinder</B><BR/><FONT POINT-SIZE="9">3 free ports from 43210:<BR/>frontend, communication, backend</FONT>>]
+        commStart [label=<<B>Communication.start()</B><BR/><FONT POINT-SIZE="9">HTTP + WebSocket server on the communication port</FONT>>]
+        backendStart [label=<<B>Backend.start()</B><BR/><FONT POINT-SIZE="9">JDK from java.jdt.ls.java.home or PATH, checked by JavaRuntime.ts;<BR/>spawns java -jar backend-&lt;version&gt;.jar &lt;backend port&gt;, cwd = workspace;<BR/>waits up to 15 s for "confirming_start" on stdout</FONT>>]
+        frontendStart [label=<<B>Frontend.start()</B><BR/><FONT POINT-SIZE="9">http-server serves out/assets/frontend<BR/>on the frontend port</FONT>>]
+        webviewStart [label=<<B>Webview.activate()</B><BR/><FONT POINT-SIZE="9">panel "JavaWiz Debugging Session - &lt;file&gt;" beside the editor,<BR/>an iframe on /extensionMode?pluginPort=…&amp;backendPort=…&amp;t=…</FONT>>]
+        startFail [shape=note fillcolor="#FDE2E2" color="#C0504D" label=<<B>Start failed</B><BR/><FONT POINT-SIZE="9">a step from Console.initialize() to Webview.activate() throws:<BR/>JDK too old → its own message; anything else (no free ports,<BR/>backend or frontend files missing, 15 s timeout) → "internal error";<BR/>then endDebug() cleans up</FONT>>]
+    }
+    trigger -> check
+    check -> endOld -> editorsNew -> console -> ports -> commStart -> backendStart -> frontendStart -> webviewStart
+    ports -> startFail [style=dashed color="#C0504D" label="throws"]
+    backendStart -> startFail [style=dashed color="#C0504D" label="throws"]
+    frontendStart -> startFail [style=dashed color="#C0504D" label="throws"]
+
+    // ---------------------------------------------------------------- 3 running session
+    subgraph cluster_run {
+        label="3  RUNNING SESSION — three processes, two WebSocket connections"
+        color="#8FBF8F" fontcolor="#245C24" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#EEF8EE"
+
+        // One color per process: green = extension host (Node.js), blue = webview, orange = backend JVM.
+        comm [fillcolor="#D9F2D9" color="#5A9A5A" label=<<FONT POINT-SIZE="8" COLOR="#245C24">EXTENSION HOST</FONT><BR/><B>Communication.ts</B><BR/><FONT POINT-SIZE="9">answers frontend messages,<BR/>sends consoleInput</FONT>>]
+        editors [fillcolor="#D9F2D9" color="#5A9A5A" label=<<FONT POINT-SIZE="8" COLOR="#245C24">EXTENSION HOST</FONT><BR/><B>Editors.ts</B><BR/><FONT POINT-SIZE="9">highlights the current<BR/>and hovered line</FONT>>]
+        term [fillcolor="#D9F2D9" color="#5A9A5A" label=<<FONT POINT-SIZE="8" COLOR="#245C24">EXTENSION HOST</FONT><BR/><B>Console.ts</B><BR/><FONT POINT-SIZE="9">I/O terminal: program output,<BR/>console input, compile errors</FONT>>]
+        notify [fillcolor="#D9F2D9" color="#5A9A5A" label=<<FONT POINT-SIZE="8" COLOR="#245C24">EXTENSION HOST</FONT><BR/><B>VS Code messages</B><BR/><FONT POINT-SIZE="9">information / warning / error</FONT>>]
+        httpd [fillcolor="#D9F2D9" color="#5A9A5A" label=<<FONT POINT-SIZE="8" COLOR="#245C24">EXTENSION HOST</FONT><BR/><B>http-server</B><BR/><FONT POINT-SIZE="9">frontend files</FONT>>]
+        fe [fillcolor="#DCEBFA" color="#6B9DC8" label=<<FONT POINT-SIZE="8" COLOR="#1E4E79">WEBVIEW PANEL (IFRAME)</FONT><BR/><B>Frontend (Vue)</B><BR/><FONT POINT-SIZE="9">route /extensionMode;<BR/>ExtensionCommunication.ts + Debugger.ts</FONT>>]
+        be [fillcolor="#FFF0C2" color="#C99A2E" label=<<FONT POINT-SIZE="8" COLOR="#7A5A12">CHILD PROCESS (JVM)</FONT><BR/><B>Backend</B><BR/><FONT POINT-SIZE="9">DebugWebSocketServer: compiles the program<BR/>and runs it under JDI in a debuggee JVM</FONT>>]
+
+        httpd -> fe [label="index.html, JS, CSS"]
+        fe -> comm [dir=both color="#2E7D32" penwidth=1.6 label=<<FONT POINT-SIZE="9">WebSocket, communication port<BR/>→ getFileContents, highlightLine, hoverLine,<BR/>consoleEnabled, changeConsoleHistory,<BR/>notification, compileError, getDiagnostics<BR/>← consoleInput</FONT>>]
+        fe -> be [dir=both color="#2E7D32" penwidth=1.6 label=<<FONT POINT-SIZE="9">WebSocket, backend port<BR/>→ COMPILE (files from getFileContents), STEP_*,<BR/>RUN_TO_LINE, INPUT, DIAGNOSTICS<BR/>← trace states, output, errors</FONT>>]
+        comm -> editors [label="highlightLine,\nhoverLine"]
+        comm -> term [label="consoleEnabled,\nchangeConsoleHistory,\ncompileError"]
+        term -> comm [label="Enter: typed line"]
+        comm -> notify [label="notification"]
+    }
+    webviewStart -> fe [label="loads"]
+    backendStart -> be [label="spawns"]
+
+    // ---------------------------------------------------------------- 4 shutdown
+    subgraph cluster_end {
+        label="4  SHUTDOWN — Extension.endDebug(), state running → shutdown → notrunning"
+        color="#C0504D" fontcolor="#8B2A27" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#FDF1F1"
+        triggers [shape=note fillcolor="#FDE2E2" color="#C0504D" label=<<B>Any of these ends the session</B><BR ALIGN="LEFT"/><FONT POINT-SIZE="9">• a Java file is edited (Editors.ts)<BR ALIGN="LEFT"/>• the JavaWiz panel is closed (Webview.ts)<BR ALIGN="LEFT"/>• the I/O terminal is closed (Console.ts)<BR ALIGN="LEFT"/>• compileError from the frontend<BR ALIGN="LEFT"/>• output on the backend's stderr<BR ALIGN="LEFT"/>• a frontend server error, the communication server closes<BR ALIGN="LEFT"/>• a new Debug with JavaWiz start<BR ALIGN="LEFT"/>• deactivate() when VS Code closes (waits for the shutdown)<BR ALIGN="LEFT"/></FONT>>]
+        once [label=<<B>endDebug()</B><BR/><FONT POINT-SIZE="9">only the first call does the work;<BR/>later calls return the same promise</FONT>>]
+        killBe [label=<<B>Backend.end()</B><BR/><FONT POINT-SIZE="9">tree-kill of the backend process tree,<BR/>up to 2 attempts</FONT>>]
+        cleanup [label=<<B>Clean up</B><BR/><FONT POINT-SIZE="9">Frontend.end() · Editors dispose · Webview.close()<BR/>Console.closeIfNoCompileError() · Communication.end()<BR/>focus the edited file, if any</FONT>>]
+    }
+    triggers -> once -> killBe -> cleanup
+    startFail -> once [style=dashed color="#C0504D"]
+}

@@ -19,15 +19,17 @@ export class HeapVizReferenceVal extends HeapVizElement<ReferenceVal> {
     this.reference = model.reference;
   }
 
+  /**
+   * Renders the content of the value cell. An expanded reference shows only its arrow, so the cell stays empty;
+   * the row gives the cell its width. A collapsed reference shows ➕, which expands it on click.
+   */
   public render (): string {
-    const refVarString = '<font color="white">';
-
     if (this.isExpanded) {
-      return refVarString + 'xx</font>';
+      return '';
     }
 
-    return refVarString + '➕</font>';
-    // TODO center/make smaller // Remark: The + symbol is always black. The white font color is on purpose to ensure that the collapsed and the expanded version have the same number of SVG elements, which is needed to ensure correct transition animations
+    // The emoji is always drawn black; the white font color has no visible effect.
+    return '<font color="white">➕</font>';
   }
 
   public getTotalBytes (): number {

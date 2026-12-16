@@ -1,4 +1,5 @@
 import type { strict as StrictAssert } from 'node:assert'
+import { heapMap } from './heapMap'
 import { runDot } from './graphviz.testSupport'
 import { createPinia, setActivePinia } from 'pinia'
 import type {
@@ -22,7 +23,7 @@ interface HeapVizChartInternals {
 }
 
 /** Builds the object-to-String-to-backing-array path from the reported broken-link case. */
-function createProcessedTraceState (): ProcessedTraceState {
+function createProcessedTraceState (objectId = 1, stringId = 2, backingArrayId = 3): ProcessedTraceState {
   const ordinaryClass: LoadedClass = {
     kind: 'LoadedClass',
     class: 'Example',
@@ -41,7 +42,7 @@ function createProcessedTraceState (): ProcessedTraceState {
   }
   const object: ProcessedHeapObject = {
     kind: 'HeapObject',
-    id: 1,
+    id: objectId,
     type: ordinaryClass.class,
     faked: true,
     loadedClass: ordinaryClass,
@@ -49,14 +50,14 @@ function createProcessedTraceState (): ProcessedTraceState {
       kind: 'Var',
       name: 'text',
       type: stringClass.class,
-      value: { kind: 'ReferenceVal', reference: 2 },
+      value: { kind: 'ReferenceVal', reference: stringId },
       changed: false,
       class: ordinaryClass.class
     }]
   }
   const string: ProcessedHeapString = {
     kind: 'HeapString',
-    id: 2,
+    id: stringId,
     type: stringClass.class,
     faked: true,
     loadedClass: stringClass,
@@ -66,20 +67,20 @@ function createProcessedTraceState (): ProcessedTraceState {
       kind: 'Var',
       name: 'value',
       type: 'byte[]',
-      value: { kind: 'ReferenceVal', reference: 3 },
+      value: { kind: 'ReferenceVal', reference: backingArrayId },
       changed: false,
       class: stringClass.class
     }
   }
   const backingArray: ProcessedHeapArray = {
     kind: 'HeapArray',
-    id: 3,
+    id: backingArrayId,
     type: 'byte[]',
     faked: false,
     loadedClass: undefined,
     elements: [{
       kind: 'HeapArrayElementVar',
-      arrayId: 3,
+      arrayId: backingArrayId,
       index: 0,
       type: 'byte',
       value: { kind: 'PrimitiveVal', primitiveValue: '65', vizValue: '65', title: undefined },
@@ -91,13 +92,34 @@ function createProcessedTraceState (): ProcessedTraceState {
     localUri: '',
     line: 1,
     stateIndex: 0,
-    heapBeforeExecution: [object, string, backingArray],
+    heapBeforeExecution: heapMap([object, string, backingArray]),
     stackBeforeExecution: [],
     loadedClassesBeforeExecution: [ordinaryClass, stringClass],
-    heapAfterExecution: [object, string, backingArray],
+    heapAfterExecution: heapMap([object, string, backingArray]),
     stackAfterExecution: [],
     loadedClassesAfterExecution: [ordinaryClass, stringClass]
   }
+}
+
+export function runHeapSnapshotLookupAssertions (assert: typeof StrictAssert): void {
+  setActivePinia(createPinia())
+  const objectId = 9001
+  const stringId = 314
+  const backingArrayId = 721
+  const model = createProcessedTraceState(objectId, stringId, backingArrayId)
+  const after = new Map(model.heapAfterExecution)
+  after.delete(objectId)
+  const trace = new HeapVizTraceState({ ...model, heapAfterExecution: new Map([...after].reverse()) })
+
+  assert.equal(trace.heap.get(objectId)?.varType, 'Example')
+  assert.equal(trace.heap.get(stringId)?.varType, 'java.lang.String')
+  assert.equal(trace.heapAfterExecution.get(stringId)?.varType, 'java.lang.String')
+  assert.equal(trace.heapAfterExecution.get(backingArrayId)?.varType, 'byte[]')
+  assert.equal(trace.heap.get(0), undefined)
+  assert.equal(trace.heapAfterExecution.get(objectId), undefined)
+  assert.notEqual(trace.heap.get(stringId), trace.heapAfterExecution.get(stringId))
+  assert.deepEqual([...trace.heap.values()].map(item => item.id), [objectId, stringId, backingArrayId])
+  assert.deepEqual([...trace.heapAfterExecution.values()].map(item => item.id), [backingArrayId, stringId])
 }
 
 /** Verifies complete chart reachability and DOT output for compact and detailed Strings. */
@@ -110,7 +132,7 @@ export function runMemoryViewReachabilityAssertions (assert: typeof StrictAssert
   internals.traceState = new HeapVizTraceState(model, internals.renderContext)
   internals.calculateNodeVisibility()
   const compactDot = chart.render()
-  assert.equal(internals.traceState.heapAfterExecution[2].isVisible, false)
+  assert.equal(internals.traceState.heapAfterExecution.get(3)?.isVisible, false)
   assert.doesNotMatch(compactDot, /obj_2:value:e -> obj_3:heap_object_header:w/)
   assert.doesNotMatch(compactDot, /obj_3\[label=/)
 
@@ -121,7 +143,7 @@ export function runMemoryViewReachabilityAssertions (assert: typeof StrictAssert
   })
   internals.calculateNodeVisibility()
   const detailedDot = chart.render()
-  assert.equal(internals.traceState.heapAfterExecution[2].isVisible, true)
+  assert.equal(internals.traceState.heapAfterExecution.get(3)?.isVisible, true)
   assert.match(detailedDot, /obj_2:value:e -> obj_3:heap_object_header:w/)
   assert.match(detailedDot, /obj_3\[label=<<font/)
 
@@ -218,7 +240,7 @@ export function runEntryParameterReachabilityAssertions (assert: typeof StrictAs
         ? [{ kind: 'HeapArrayElementVar', arrayId: 4, index: 0, type: 'java.lang.String', changed: false, value: { kind: 'ReferenceVal', reference: 2 } }]
         : []
     }
-    const heap = [args, ...base.heapAfterExecution.slice(1).map(item => ({ ...item, faked: false }))]
+    const heap = heapMap([args, ...[...base.heapAfterExecution.values()].slice(1).map(item => ({ ...item, faked: false }))])
     const main = entryFrame(name)
     const model: ProcessedTraceState = {
       ...base, heapBeforeExecution: heap, heapAfterExecution: heap,
@@ -241,7 +263,7 @@ export function runEntryParameterReachabilityAssertions (assert: typeof StrictAs
     const expanded = render({ ...model, line: 2, stateIndex: 1 })
     assert.match(expanded, new RegExp(`roots:local_0_${name}:e -> obj_4:heap_object_header:w`))
     assert.match(expanded, /obj_4\[label=/)
-    assert.equal(internals.traceState.heapAfterExecution[1].isVisible, hasArguments, 'argument Strings follow array reachability')
+    assert.equal(internals.traceState.heapAfterExecution.get(2)?.isVisible, hasArguments, 'argument Strings follow array reachability')
     const graphviz = runDot(expanded, 'svg')
     assert.equal(graphviz.status, 0, graphviz.stderr)
     assert.match(graphviz.stdout, /<svg/)
@@ -255,4 +277,70 @@ export function runEntryParameterReachabilityAssertions (assert: typeof StrictAs
     store.reset()
     assert.doesNotMatch(render(), /o_[234]\[label=/)
   }
+}
+
+/** Returns every heap target of a reference edge and every heap node that the DOT string declares. */
+function heapTargetsAndNodes (dot: string): { targets: string[], nodes: string[] } {
+  const targets = [...dot.matchAll(/-> (obj_\d+):heap_object_header/g)].map(match => match[1])
+  const nodes = [...dot.matchAll(/(obj_\d+)\[label=/g)].map(match => match[1])
+  return { targets: [...new Set(targets)].sort(), nodes: [...new Set(nodes)].sort() }
+}
+
+/**
+ * A collapsed array or object draws reference edges only for the rows it shows. The array holds
+ * `[0] null, [1] -> obj_25, [2..4] null, [5..9] -> obj_20..obj_24`, so only `[1]` is shown and
+ * referenced while it is collapsed; the object holds four null fields before four reference fields.
+ */
+export function runCollapsedHeapItemEdgeAssertions (assert: typeof StrictAssert): void {
+  setActivePinia(createPinia())
+  const chart = new HeapVizChart()
+  const internals = chart as unknown as HeapVizChartInternals
+  const exampleClass: LoadedClass = {
+    kind: 'LoadedClass', class: 'Example', staticFields: [], isHeapTraversalStop: false, isJavaDataStructure: false, hasCollectedFields: true
+  }
+  const plainObject = (id: number): ProcessedHeapObject => ({
+    kind: 'HeapObject', id, type: 'Example', faked: false, loadedClass: exampleClass, fields: []
+  })
+  const reference = (id: number) => ({ kind: 'ReferenceVal', reference: id }) as const
+  const array: ProcessedHeapArray = {
+    kind: 'HeapArray', id: 10, type: 'java.lang.Object[]', faked: true, loadedClass: undefined,
+    elements: Array.from({ length: 10 }, (_, index) => ({
+      kind: 'HeapArrayElementVar' as const, arrayId: 10, index, type: 'java.lang.Object', changed: false,
+      value: index === 1 ? reference(25) : index >= 5 ? reference(15 + index) : { kind: 'NullVal' as const }
+    }))
+  }
+  const object: ProcessedHeapObject = {
+    kind: 'HeapObject', id: 11, type: 'Example', faked: true, loadedClass: exampleClass,
+    fields: Array.from({ length: 8 }, (_, index) => ({
+      kind: 'Var' as const, name: `f${index}`, type: 'Example', changed: false, class: 'Example',
+      value: index >= 4 ? reference(26 + index) : { kind: 'NullVal' as const }
+    }))
+  }
+  const targets = [20, 21, 22, 23, 24, 25, 30, 31, 32, 33].map(plainObject)
+  const heap = heapMap([array, object, ...targets])
+  const model: ProcessedTraceState = {
+    kind: 'ProcessedTraceState', localUri: '', line: 1, stateIndex: 0,
+    heapBeforeExecution: heap, stackBeforeExecution: [], loadedClassesBeforeExecution: [exampleClass],
+    heapAfterExecution: heap, stackAfterExecution: [], loadedClassesAfterExecution: [exampleClass]
+  }
+  const render = (): string => {
+    internals.traceState = new HeapVizTraceState(model, internals.renderContext)
+    internals.calculateNodeVisibility()
+    return chart.render()
+  }
+
+  const collapsed = heapTargetsAndNodes(render())
+  assert.deepEqual(collapsed.targets, ['obj_25'], 'collapsed items draw edges only from shown rows')
+  assert.deepEqual(collapsed.nodes, ['obj_10', 'obj_11', 'obj_25'], 'hidden rows add no heap nodes')
+
+  const store = useHeapVizMetaStore()
+  for (const item of internals.traceState.heapAfterExecution.values())
+    store.setIsFullyVisibleIdentifier({ identifier: item.identifier, e: true })
+  const expandedDot = render()
+  const expanded = heapTargetsAndNodes(expandedDot)
+  const allTargets = targets.map(target => `obj_${target.id}`).sort()
+  assert.deepEqual(expanded.targets, allTargets, 'fully shown items draw an edge for every reference')
+  assert.deepEqual(expanded.nodes, ['obj_10', 'obj_11', ...allTargets].sort(), 'every edge target is a declared node')
+  const graphviz = runDot(expandedDot, 'svg')
+  assert.equal(graphviz.status, 0, graphviz.stderr)
 }

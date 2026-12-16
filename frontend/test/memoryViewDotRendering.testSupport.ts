@@ -1,5 +1,13 @@
 import { createPinia, setActivePinia } from 'pinia'
 import type { LoadedClass, ProcessedHeapArray, ProcessedHeapObject, ProcessedHeapString, StackFrame, StaticVar } from '@/dto/TraceState'
+import {
+  CHANGED_VAR_COLOR,
+  MAIN_HEADER_BG_COLOR,
+  MAIN_HEADER_FONT_COLOR,
+  NEW_HEAP_ITEM_HEADER_FONT_COLOR,
+  TYPE_FONT_COLOR,
+  UNCHANGED_VAR_COLOR
+} from '@/components/TheHeapVisualization/constants'
 import { MemoryViewRenderContext } from '@/components/TheHeapVisualization/MemoryViewRenderContext'
 import { HeapVizHeapArray } from '@/components/TheHeapVisualization/Types/HeapVizHeapArray'
 import { HeapVizHeapObject } from '@/components/TheHeapVisualization/Types/HeapVizHeapObject'
@@ -11,7 +19,7 @@ import { HeapVizReferenceVal } from '@/components/TheHeapVisualization/Types/Hea
 import { HeapVizStackFrame } from '@/components/TheHeapVisualization/Types/HeapVizStackFrame'
 import { HeapVizVar } from '@/components/TheHeapVisualization/Types/HeapVizVar'
 import { renderRootsNode } from '@/components/TheHeapVisualization/RootsNodeRenderer'
-import { createHoverHeapObject } from '@/hover/hoverinfo-builder'
+import { createHoverField, createHoverHeapObject } from '@/hover/hoverinfo-builder'
 
 export interface MemoryViewDotCase {
   name: string
@@ -71,15 +79,13 @@ function expectedMemoryVariableRow (
       <b>${bytes}</b>
     </td>
     <td colspan="2" width="30" align="right" title="id=&quot;${identifier}--typeandname&quot;" bgcolor="#ffffff">
-      <font color="#007bff">
+      <font color="#007aff">
         <b>&nbsp;${type}</b>
       </font>
       <font color="#000000"><font>${name}</font></font>
     </td>
-    <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;${identifier}--pseudo&quot;" port="${identifier}" sides="LTB" bgcolor="#ffffff">
-      <font color="#ffffff">xx</font>
-    </td>
-    <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;${identifier}--value&quot;" sides="RTB" bgcolor="#ffffff">
+    <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;${identifier}--pseudo&quot;" port="${identifier}" sides="LTB" bgcolor="#ffffff" width="13"></td>
+    <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;${identifier}--value&quot;" sides="RTB" bgcolor="#ffffff" width="13">
       <b><font color="#000000" face="Arial">&nbsp;${value}&nbsp;</font></b>
     </td>
   </tr>`
@@ -106,12 +112,51 @@ function expectedNewHeapNode (identifier: string, type: string, cssClass: string
     <table border="2" color="#ff0000" cellborder="0" cellspacing="0" cellpadding="0"><tr><td>
     <table border="0" cellborder="1" cellspacing="0" color="#000000"><tr>
       <td align="center" colspan="5" title="id=&quot;${identifier}--header&quot;" bgcolor="#315277" port="heap_object_header">
-        <font color="#ff8a80"><b>${type}</b></font>
+        <font color="#ff0000"><b>${type}</b></font>
       </td>
     </tr>
     ${body}
     </table>
     </td></tr></table>  </font>> , class="${cssClass}"];`
+}
+
+/** Converts a six-digit sRGB hex color to relative luminance for the WCAG contrast ratio. */
+function relativeLuminance (color: string): number {
+  const channels = [1, 3, 5].map(offset => parseInt(color.slice(offset, offset + 2), 16) / 255)
+  const [red, green, blue] = channels.map(channel => channel <= 0.04045
+    ? channel / 12.92
+    : ((channel + 0.055) / 1.055) ** 2.4)
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+}
+
+/** Measures the rendered text colors against the approved hover backgrounds. */
+export function memoryViewContrastFailures (): string[] {
+  const pairs: [string, string, number][] = []
+  // Highlighted headers keep the dark green with their normal text.
+  pairs.push([MAIN_HEADER_FONT_COLOR, '#4e8149', 4.5])
+  pairs.push([UNCHANGED_VAR_COLOR, '#4e8149', 4.5])
+  // A new item's red title accepts about 2:1 on the blue header and on the darker green of a highlighted new item.
+  pairs.push([NEW_HEAP_ITEM_HEADER_FONT_COLOR, '#2e5a2a', 2])
+  // Hovered headers use the light orange, so their text turns dark: black, or dark red for a new item.
+  pairs.push(['#000000', '#fdd9b5', 4.5])
+  pairs.push(['#b00000', '#fdd9b5', 4.5])
+  for (const background of ['#fdd9b5', '#e3eee2']) {
+    pairs.push([UNCHANGED_VAR_COLOR, background, 4.5])
+    pairs.push([TYPE_FONT_COLOR, background, 3])
+    pairs.push([CHANGED_VAR_COLOR, background, 3])
+  }
+  pairs.push([NEW_HEAP_ITEM_HEADER_FONT_COLOR, MAIN_HEADER_BG_COLOR, 2])
+
+  const failures: string[] = []
+  for (const [foreground, background, minimum] of pairs) {
+    const foregroundLuminance = relativeLuminance(foreground)
+    const backgroundLuminance = relativeLuminance(background)
+    const ratio = (Math.max(foregroundLuminance, backgroundLuminance) + 0.05) /
+      (Math.min(foregroundLuminance, backgroundLuminance) + 0.05)
+    if (!(ratio >= minimum))
+      failures.push(`${foreground} on ${background}: ${ratio.toFixed(3)} < ${minimum}`)
+  }
+  return failures
 }
 
 function expectedRootsNode (stackRows: string): string {
@@ -140,7 +185,7 @@ export function createHoverStableObjectNodes (): { normal: string, hovered: stri
   normalContext.setShowMemory(true)
   const hoveredContext = new MemoryViewRenderContext()
   hoveredContext.setShowMemory(true)
-  hoveredContext.setHoverInfos([{ kind: 'Field', objId: 1, name: 'count', reference: -1 }])
+  hoveredContext.setHighlightSource(() => [{ element: { kind: 'Field', objId: 1, name: 'count', reference: -1 }, reason: 'hovered' }])
 
   const model: ProcessedHeapObject = {
     kind: 'HeapObject',
@@ -154,6 +199,39 @@ export function createHoverStableObjectNodes (): { normal: string, hovered: stri
   return {
     normal: new HeapVizHeapObject(model, normalContext).renderNode(),
     hovered: new HeapVizHeapObject(model, hoveredContext).renderNode()
+  }
+}
+
+/**
+ * The background and text color of an object header for each hover state: not hovered, hovered, hovered while new,
+ * and highlighted (the object is the target of a hovered variable).
+ */
+export function objectHeaderColors (): Record<string, { background: string | undefined, text: string | undefined }> {
+  setActivePinia(createPinia())
+  const model: ProcessedHeapObject = {
+    kind: 'HeapObject',
+    id: 1,
+    type: 'Example',
+    faked: false,
+    loadedClass: ordinaryClass,
+    fields: [{ ...intVariable, heapObjectId: 1 }]
+  }
+  const header = (dot: string) => {
+    const match = /<td [^>]*bgcolor="([^"]*)" port="heap_object_header">\s*<font color="([^"]*)">/.exec(dot)
+    return { background: match?.[1]?.toLowerCase(), text: match?.[2]?.toLowerCase() }
+  }
+  const render = (reason: 'hovered' | 'target' | undefined, isNew = false) => {
+    const context = new MemoryViewRenderContext()
+    if (reason)
+      context.setHighlightSource(() => [{ element: { kind: 'HeapObject', objId: 1 }, reason }])
+    return header(new HeapVizHeapObject({ ...model, isNew }, context).renderNode())
+  }
+  return {
+    normal: render(undefined),
+    hovered: render('hovered'),
+    hoveredNew: render('hovered', true),
+    highlighted: render('target'),
+    highlightedNew: render('target', true)
   }
 }
 
@@ -415,7 +493,10 @@ export function createMemoryViewDotCases (): MemoryViewDotCase[] {
   const detailedHeapString = new HeapVizHeapString({ ...stringModel, id: 11 }, detailedMemoryContext)
   const hoveredStringContext = new MemoryViewRenderContext()
   hoveredStringContext.setShowMemory(true)
-  hoveredStringContext.setHoverInfos([createHoverHeapObject(17)])
+  hoveredStringContext.setHighlightSource(() => [
+    { element: createHoverHeapObject(17), reason: 'hovered' },
+    { element: createHoverField(17, 'value', -1), reason: 'member' }
+  ])
   const hoveredHeapString = new HeapVizHeapString({ ...stringModel, id: 17 }, hoveredStringContext)
   const compactEmptyNode = new HeapVizHeapObject({ ...objectModel, id: 8, fields: [] }, compactContext)
   // JW-753: an object that did not exist in the state shown before.
@@ -441,7 +522,7 @@ export function createMemoryViewDotCases (): MemoryViewDotCase[] {
     {
       name: 'expanded reference value',
       actual: reference.render(),
-      expected: '<font color="white">xx</font>',
+      expected: '',
       graphviz: false
     },
     {
@@ -452,15 +533,13 @@ export function createMemoryViewDotCases (): MemoryViewDotCase[] {
           <b>4</b>
         </td>
         <td colspan="2" width="30" align="right" title="id=&quot;local_0_count--typeandname&quot;" bgcolor="#ffffff">
-          <font color="#007bff">
+          <font color="#007aff">
             <b>&nbsp;int</b>
           </font>
           <font color="#000000"><font>count</font></font>
         </td>
-        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;local_0_count--pseudo&quot;" port="local_0_count" sides="LTB" bgcolor="#ffffff">
-          <font color="#ffffff">xx</font>
-        </td>
-        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;local_0_count--value&quot;" sides="RTB" bgcolor="#ffffff">
+        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;local_0_count--pseudo&quot;" port="local_0_count" sides="LTB" bgcolor="#ffffff" width="13"></td>
+        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;local_0_count--value&quot;" sides="RTB" bgcolor="#ffffff" width="13">
           <b><font color="#000000" face="Arial">&nbsp;7&nbsp;</font></b>
         </td>
       </tr>`,
@@ -474,15 +553,13 @@ export function createMemoryViewDotCases (): MemoryViewDotCase[] {
           <b>4</b>
         </td>
         <td colspan="2" width="30" align="right" title="id=&quot;local_0_count--typeandname&quot;" bgcolor="#ffffff">
-          <font color="#007bff">
+          <font color="#007aff">
             <b>&nbsp;int</b>
           </font>
           <font color="#ff0000"><b>count</b></font>
         </td>
-        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;local_0_count--pseudo&quot;" port="local_0_count" sides="LTB" bgcolor="#ffffff">
-          <font color="#ffffff">xx</font>
-        </td>
-        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;local_0_count--value&quot;" sides="RTB" bgcolor="#ffffff">
+        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;local_0_count--pseudo&quot;" port="local_0_count" sides="LTB" bgcolor="#ffffff" width="13"></td>
+        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;local_0_count--value&quot;" sides="RTB" bgcolor="#ffffff" width="13">
           <b><font color="#ff0000" face="Arial">&nbsp;7&nbsp;</font></b>
         </td>
       </tr>`,
@@ -494,15 +571,13 @@ export function createMemoryViewDotCases (): MemoryViewDotCase[] {
       actual: compactNullVariable.render(),
       expected: `<tr>
         <td colspan="3" width="30" align="right" title="id=&quot;local_0_item--typeandname&quot;" bgcolor="#ffffff">
-          <font color="#007bff">
+          <font color="#007aff">
             <b>&nbsp;Object</b>
           </font>
           <font color="#000000"><font>item</font></font>
         </td>
-        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;local_0_item--pseudo&quot;" port="local_0_item" sides="LTB" bgcolor="#ffffff">
-          <font color="#ffffff">xx</font>
-        </td>
-        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;local_0_item--value&quot;" sides="RTB" bgcolor="#ffffff">
+        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;local_0_item--pseudo&quot;" port="local_0_item" sides="LTB" bgcolor="#ffffff" width="13"></td>
+        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;local_0_item--value&quot;" sides="RTB" bgcolor="#ffffff" width="13">
           <b><i>null</i></b>
         </td>
       </tr>`,
@@ -513,15 +588,13 @@ export function createMemoryViewDotCases (): MemoryViewDotCase[] {
       actual: compactChangedNullVariable.render(),
       expected: `<tr>
         <td colspan="3" width="30" align="right" title="id=&quot;local_0_item--typeandname&quot;" bgcolor="#ffffff">
-          <font color="#007bff">
+          <font color="#007aff">
             <b>&nbsp;Object</b>
           </font>
           <font color="#ff0000"><b>item</b></font>
         </td>
-        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;local_0_item--pseudo&quot;" port="local_0_item" sides="LTB" bgcolor="#ffffff">
-          <font color="#ffffff">xx</font>
-        </td>
-        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;local_0_item--value&quot;" sides="RTB" bgcolor="#ffffff">
+        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;local_0_item--pseudo&quot;" port="local_0_item" sides="LTB" bgcolor="#ffffff" width="13"></td>
+        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;local_0_item--value&quot;" sides="RTB" bgcolor="#ffffff" width="13">
           <b><i>null</i></b>
         </td>
       </tr>`,
@@ -542,15 +615,13 @@ export function createMemoryViewDotCases (): MemoryViewDotCase[] {
           <b>4</b>
         </td>
         <td colspan="2" width="30" align="right" title="id=&quot;local_0_count--typeandname&quot;" bgcolor="#ffffff">
-          <font color="#007bff">
+          <font color="#007aff">
             <b>&nbsp;int</b>
           </font>
           <font color="#000000"><font>count</font></font>
         </td>
-        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;local_0_count--pseudo&quot;" port="local_0_count" sides="LTB" bgcolor="#ffffff">
-          <font color="#ffffff">xx</font>
-        </td>
-        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;local_0_count--value&quot;" sides="RTB" bgcolor="#ffffff">
+        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;local_0_count--pseudo&quot;" port="local_0_count" sides="LTB" bgcolor="#ffffff" width="13"></td>
+        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;local_0_count--value&quot;" sides="RTB" bgcolor="#ffffff" width="13">
           <b><font color="#000000" face="Arial">&nbsp;7&nbsp;</font></b>
         </td>
       </tr>
@@ -584,21 +655,19 @@ export function createMemoryViewDotCases (): MemoryViewDotCase[] {
     {
       name: 'memory loaded class with static primitive',
       actual: loadedClass.render(),
-      expected: `<tr><td bgcolor="#c8d8e8" colspan="5"><font face="Arial"><b>Example </b></font></td></tr>
+      expected: `<tr><td bgcolor="#c8d8e8" colspan="5" title="id=&quot;class_Example--header&quot;"><font face="Arial"><b>Example </b></font></td></tr>
       <tr>
         <td width="30" align="right" title="id=&quot;static_Example_count--bytes&quot;" bgcolor="#ffffff" >
           <b>4</b>
         </td>
         <td colspan="2" width="30" align="right" title="id=&quot;static_Example_count--typeandname&quot;" bgcolor="#ffffff">
-          <font color="#007bff">
+          <font color="#007aff">
             <b>&nbsp;int</b>
           </font>
           <font color="#000000"><font>count</font></font>
         </td>
-        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;static_Example_count--pseudo&quot;" port="static_Example_count" sides="LTB" bgcolor="#ffffff">
-          <font color="#ffffff">xx</font>
-        </td>
-        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;static_Example_count--value&quot;" sides="RTB" bgcolor="#ffffff">
+        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;static_Example_count--pseudo&quot;" port="static_Example_count" sides="LTB" bgcolor="#ffffff" width="13"></td>
+        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;static_Example_count--value&quot;" sides="RTB" bgcolor="#ffffff" width="13">
           <b><font color="#000000" face="Arial">&nbsp;7&nbsp;</font></b>
         </td>
       </tr>
@@ -617,15 +686,13 @@ export function createMemoryViewDotCases (): MemoryViewDotCase[] {
           <b>4</b>
         </td>
         <td colspan="2" width="30" align="right" title="id=&quot;obj_1-count--typeandname&quot;" bgcolor="#ffffff">
-          <font color="#007bff">
+          <font color="#007aff">
             <b>&nbsp;int</b>
           </font>
           <font color="#000000"><font>count</font></font>
         </td>
-        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;obj_1-count--pseudo&quot;" port="count" sides="LTB" bgcolor="#ffffff">
-          <font color="#ffffff">xx</font>
-        </td>
-        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;obj_1-count--value&quot;" sides="RTB" bgcolor="#ffffff">
+        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;obj_1-count--pseudo&quot;" port="count" sides="LTB" bgcolor="#ffffff" width="13"></td>
+        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;obj_1-count--value&quot;" sides="RTB" bgcolor="#ffffff" width="13">
           <b><font color="#000000" face="Arial">&nbsp;7&nbsp;</font></b>
         </td>
       </tr>
@@ -662,7 +729,7 @@ export function createMemoryViewDotCases (): MemoryViewDotCase[] {
           <table border="0" cellborder="1" cellspacing="0">
             <tr><td width="30" title="id=&quot;obj_3-0--index&quot;" bgcolor="#ffffff"><font color="#000000">[0]</font></td></tr>
             <tr><td width="30" title="id=&quot;obj_3-0--value&quot; data-tooltip=&quot;HeapVizHeapArray&quot;" pointer-events="none" bgcolor="#ffffff"><font color="#ffffff"><font color="#000000" face="Arial">&nbsp;7&nbsp;</font></font></td></tr>
-            <tr><td width="30" align="right" bgcolor="#ffffff"><font color="#000000"><b>4</b></font></td></tr>
+            <tr><td width="30" align="right" title="id=&quot;obj_3-0--bytes&quot;" bgcolor="#ffffff"><font color="#000000"><b>4</b></font></td></tr>
           </table>
         </td>
       </tr>
@@ -680,18 +747,14 @@ export function createMemoryViewDotCases (): MemoryViewDotCase[] {
       </tr><tr>
         <td width="30" align="right"><b>4</b></td><td colspan="4" width="30">Length</td>
       </tr><tr>
-        <td width="30" align="right" bgcolor="#ffffff"><b>8</b></td>
+        <td width="30" align="right" title="id=&quot;obj_4-0--bytes&quot;" bgcolor="#ffffff"><b>8</b></td>
         <td colspan="2" width="30" title="id=&quot;obj_4-0--index&quot;" bgcolor="#c8d8e8">
           <font color="#000000">
             <font>[0]</font>
           </font>
         </td>
-        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;obj_4-0--pseudo&quot;" port="0" sides="LTB" bgcolor="#ffffff">
-          <font color="white">&nbsp;</font>
-        </td>
-        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;obj_4-0--value&quot;" sides="RTB" bgcolor="#ffffff">
-          <font><font color="white">xx</font></font>
-        </td>
+        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;obj_4-0--pseudo&quot;" port="0" sides="LTB" bgcolor="#ffffff" width="13"></td>
+        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;obj_4-0--value&quot;" sides="RTB" bgcolor="#ffffff" width="13"></td>
       </tr>
       <tr>
         <td width="30" align="right"><b>28</b>&nbsp;(+4)</td>
@@ -719,8 +782,8 @@ export function createMemoryViewDotCases (): MemoryViewDotCase[] {
               <td width="30" title="id=&quot;obj_9-1--value&quot; data-tooltip=&quot;HeapVizHeapArray&quot;" pointer-events="none" bgcolor="#ffffff"><font color="#ffffff"><font color="#000000" face="Arial">&nbsp;8&nbsp;</font></font></td>
             </tr>
             <tr>
-              <td width="30" align="right" bgcolor="#ffffff"><font color="#000000"><b>4</b></font></td>
-              <td width="30" align="right" bgcolor="#ffffff"><font color="#000000"><b>4</b></font></td>
+              <td width="30" align="right" title="id=&quot;obj_9-0--bytes&quot;" bgcolor="#ffffff"><font color="#000000"><b>4</b></font></td>
+              <td width="30" align="right" title="id=&quot;obj_9-1--bytes&quot;" bgcolor="#ffffff"><font color="#000000"><b>4</b></font></td>
             </tr>
           </table>
         </td>
@@ -739,16 +802,16 @@ export function createMemoryViewDotCases (): MemoryViewDotCase[] {
       </tr><tr>
         <td width="30" align="right"><b>4</b></td><td colspan="4" width="30">Length</td>
       </tr><tr>
-        <td width="30" align="right" bgcolor="#ffffff"><b>8</b></td>
+        <td width="30" align="right" title="id=&quot;obj_10-0--bytes&quot;" bgcolor="#ffffff"><b>8</b></td>
         <td colspan="2" width="30" title="id=&quot;obj_10-0--index&quot;" bgcolor="#c8d8e8"><font color="#000000"><font>[0]</font></font></td>
-        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;obj_10-0--pseudo&quot;" port="0" sides="LTB" bgcolor="#ffffff"><font color="white">&nbsp;</font></td>
-        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;obj_10-0--value&quot;" sides="RTB" bgcolor="#ffffff"><font><font color="white">xx</font></font></td>
+        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;obj_10-0--pseudo&quot;" port="0" sides="LTB" bgcolor="#ffffff" width="13"></td>
+        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;obj_10-0--value&quot;" sides="RTB" bgcolor="#ffffff" width="13"></td>
       </tr>
       <tr>
-        <td width="30" align="right" bgcolor="#ffffff"><b>8</b></td>
+        <td width="30" align="right" title="id=&quot;obj_10-1--bytes&quot;" bgcolor="#ffffff"><b>8</b></td>
         <td colspan="2" width="30" title="id=&quot;obj_10-1--index&quot;" bgcolor="#c8d8e8"><font color="#000000"><font>[1]</font></font></td>
-        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;obj_10-1--pseudo&quot;" port="1" sides="LTB" bgcolor="#ffffff"><font color="white">&nbsp;</font></td>
-        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;obj_10-1--value&quot;" sides="RTB" bgcolor="#ffffff"><font><font color="white">xx</font></font></td>
+        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;obj_10-1--pseudo&quot;" port="1" sides="LTB" bgcolor="#ffffff" width="13"></td>
+        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;obj_10-1--value&quot;" sides="RTB" bgcolor="#ffffff" width="13"></td>
       </tr>
       <tr>
         <td width="30" align="right"><b>36</b>&nbsp;(+4)</td>
@@ -776,8 +839,8 @@ export function createMemoryViewDotCases (): MemoryViewDotCase[] {
               <td width="30" title="id=&quot;obj_15-1--value&quot; data-tooltip=&quot;HeapVizHeapArray&quot;" pointer-events="none" bgcolor="#ffffff"><font color="#ffffff"><font color="#ff0000" face="Arial">&nbsp;8&nbsp;</font></font></td>
             </tr>
             <tr>
-              <td width="30" align="right" bgcolor="#ffffff"><font color="#000000"><b>4</b></font></td>
-              <td width="30" align="right" bgcolor="#ffffff"><font color="#000000"><b>4</b></font></td>
+              <td width="30" align="right" title="id=&quot;obj_15-0--bytes&quot;" bgcolor="#ffffff"><font color="#000000"><b>4</b></font></td>
+              <td width="30" align="right" title="id=&quot;obj_15-1--bytes&quot;" bgcolor="#ffffff"><font color="#000000"><b>4</b></font></td>
             </tr>
           </table>
         </td>
@@ -796,16 +859,16 @@ export function createMemoryViewDotCases (): MemoryViewDotCase[] {
       </tr><tr>
         <td width="30" align="right"><b>4</b></td><td colspan="4" width="30">Length</td>
       </tr><tr>
-        <td width="30" align="right" bgcolor="#ffffff"><b>8</b></td>
+        <td width="30" align="right" title="id=&quot;obj_16-0--bytes&quot;" bgcolor="#ffffff"><b>8</b></td>
         <td colspan="2" width="30" title="id=&quot;obj_16-0--index&quot;" bgcolor="#c8d8e8"><font color="#000000"><font>[0]</font></font></td>
-        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;obj_16-0--pseudo&quot;" port="0" sides="LTB" bgcolor="#ffffff"><font color="white">&nbsp;</font></td>
-        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;obj_16-0--value&quot;" sides="RTB" bgcolor="#ffffff"><font><font color="white">xx</font></font></td>
+        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;obj_16-0--pseudo&quot;" port="0" sides="LTB" bgcolor="#ffffff" width="13"></td>
+        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;obj_16-0--value&quot;" sides="RTB" bgcolor="#ffffff" width="13"></td>
       </tr>
       <tr>
-        <td width="30" align="right" bgcolor="#ffffff"><b>8</b></td>
+        <td width="30" align="right" title="id=&quot;obj_16-1--bytes&quot;" bgcolor="#ffffff"><b>8</b></td>
         <td colspan="2" width="30" title="id=&quot;obj_16-1--index&quot;" bgcolor="#c8d8e8"><font color="#ff0000"><b>[1]</b></font></td>
-        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;obj_16-1--pseudo&quot;" port="1" sides="LTB" bgcolor="#ffffff"><font color="white">&nbsp;</font></td>
-        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;obj_16-1--value&quot;" sides="RTB" bgcolor="#ffffff"><b><font color="white">xx</font></b></td>
+        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;obj_16-1--pseudo&quot;" port="1" sides="LTB" bgcolor="#ffffff" width="13"></td>
+        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;obj_16-1--value&quot;" sides="RTB" bgcolor="#ffffff" width="13"></td>
       </tr>
       <tr>
         <td width="30" align="right"><b>36</b>&nbsp;(+4)</td>
@@ -845,8 +908,8 @@ export function createMemoryViewDotCases (): MemoryViewDotCase[] {
           <td width="30" title="id=&quot;obj_12-2--value&quot; data-tooltip=&quot;HeapVizHeapArray&quot;" pointer-events="none" bgcolor="#ffffff"><font color="#ffffff"><font color="#000000" face="Arial">&nbsp;true&nbsp;</font></font></td>
           <td width="30" title="id=&quot;obj_12-3--value&quot; data-tooltip=&quot;HeapVizHeapArray&quot;" pointer-events="none" bgcolor="#ffffff"><font color="#ffffff"><font color="#000000" face="Arial">&nbsp;true&nbsp;</font></font></td>
         </tr><tr>
-          <td width="30" align="right" bgcolor="#ffffff"><font color="#000000"><b>1</b></font></td><td width="30" align="right" bgcolor="#ffffff"><font color="#000000"><b>1</b></font></td>
-          <td width="30" align="right" bgcolor="#ffffff"><font color="#000000"><b>1</b></font></td><td width="30" align="right" bgcolor="#ffffff"><font color="#000000"><b>1</b></font></td>
+          <td width="30" align="right" title="id=&quot;obj_12-0--bytes&quot;" bgcolor="#ffffff"><font color="#000000"><b>1</b></font></td><td width="30" align="right" title="id=&quot;obj_12-1--bytes&quot;" bgcolor="#ffffff"><font color="#000000"><b>1</b></font></td>
+          <td width="30" align="right" title="id=&quot;obj_12-2--bytes&quot;" bgcolor="#ffffff"><font color="#000000"><b>1</b></font></td><td width="30" align="right" title="id=&quot;obj_12-3--bytes&quot;" bgcolor="#ffffff"><font color="#000000"><b>1</b></font></td>
         </tr>
       </table></td></tr>
       <tr><td width="30" align="right"><b>24</b>&nbsp;(+0)</td><td colspan="4" width="30" align="right"><b>24</b></td></tr>`,
@@ -934,10 +997,10 @@ export function createMemoryViewDotCases (): MemoryViewDotCase[] {
       <tr>
         <td width="30" align="right" title="id=&quot;obj_11-value--bytes&quot;" bgcolor="#ffffff" ><b>8</b></td>
         <td colspan="2" width="30" align="right" title="id=&quot;obj_11-value--typeandname&quot;" bgcolor="#ffffff">
-          <font color="#007bff"><b>&nbsp;byte[]</b></font><font color="#000000"><font>value</font></font>
+          <font color="#007aff"><b>&nbsp;byte[]</b></font><font color="#000000"><font>value</font></font>
         </td>
-        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;obj_11-value--pseudo&quot;" port="value" sides="LTB" bgcolor="#ffffff"><font color="#ffffff">xx</font></td>
-        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;obj_11-value--value&quot;" sides="RTB" bgcolor="#ffffff"><b><font color="white">xx</font></b></td>
+        <td align="right" cellpadding="0" cellspacing="0" title="id=&quot;obj_11-value--pseudo&quot;" port="value" sides="LTB" bgcolor="#ffffff" width="13"></td>
+        <td align="left" cellpadding="0" cellspacing="0" title="id=&quot;obj_11-value--value&quot;" sides="RTB" bgcolor="#ffffff" width="13"></td>
       </tr>
       <tr><td width="30" align="right"><b>24</b>&nbsp;(+0)</td><td colspan="4" width="30" align="right"><b>24</b></td></tr>`,
       graphviz: 'rows'

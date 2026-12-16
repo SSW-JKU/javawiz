@@ -58,7 +58,6 @@ object Globals {
     val FRONTEND: String = properties.getProperty("dirFrontend")
     val BACKEND: String = properties.getProperty("dirBackend")
     val DEFAULT: String = properties.getProperty("dirDefault")
-    val LOG: String = properties.getProperty("dirLog")
 
     // Backend (Debugger - Jar)
     val BACKEND_JAR_NAME: String = properties.getProperty("backendJarName")
@@ -73,13 +72,6 @@ object Globals {
 
     // LOG
     val LOG_ENABLED: Boolean = properties.getProperty("logEnabled").toBoolean()
-    val LOG_DELIMITER: String = properties.getProperty("logDelimiter")
-    val LOG_FILE_NAME_PLUGIN: String = properties.getProperty("logFileNamePlugin")
-    val LOG_FILE_NAME_ACTION: String = properties.getProperty("logFileNameAction")
-    val LOG_FILE_NAME_FRONTEND: String = properties.getProperty("logFileNameFrontend")
-    val LOG_FILE_NAME_BACKEND: String = properties.getProperty("logFileNameBackend")
-    val LOG_FILE_NAME_COMMUNICATION: String = properties.getProperty("logFileNameCommunication")
-    val LOG_FILE_NAME_GENERAL: String = properties.getProperty("logFileNameGeneral")
 
     // Ports
     val STARTPORT: Int = properties.getProperty("portStartport").toInt()
@@ -104,6 +96,7 @@ object Globals {
     const val MESSAGE_KIND_HOVER_LINE = "hoverLine"
     const val MESSAGE_KIND_CONSOLE_ENABLED = "consoleEnabled"
     const val MESSAGE_KIND_GET_FILE_CONTENTS = "getFileContents"
+    const val MESSAGE_KIND_GET_DIAGNOSTICS = "getDiagnostics"
     const val MESSAGE_KIND_CHANGE_HISTORY = "changeConsoleHistory"
     const val MESSAGE_KIND_NOTIFICATION = "notification"
     const val MESSAGE_KIND_COMPILE_ERROR = "compileError"

@@ -2,7 +2,7 @@
   "name": "javawiz",
   "displayName": "JavaWiz",
   "description": "Visualize the execution of your Java programs",
-  "version": "2.4.3",
+  "version": "2.5.0",
   "publisher": "ssw-jku",
   "engines": {
     "vscode": "^1.87.0"
@@ -38,9 +38,8 @@
   "preview": false,
   "pricing": "Free",
   "activationEvents": [
-    "onCommand:enableIntelliSense",
-    "onCommand:disableIntelliSense",
     "onLanguage:java",
+    "workspaceContains:**/*.java",
     "onWebviewPanel:javawiz"
   ],
   "main": "./out/vsc-extension/src/extension.js",
@@ -100,6 +99,11 @@
         }
       ],
       "explorer/context": [
+        {
+          "when": "resourceLangId == java && resourcePath in javawiz.filesWithMain",
+          "command": "javawiz.start",
+          "group": "1_javaactions@100"
+        },
         {
           "when": "explorerViewletVisible",
           "command": "javawiz.createIn"
@@ -218,7 +222,7 @@
   "scripts": {
     "compile": "tsc -p ./",
     "lint": "eslint",
-    "test": "npm run compile && node --test out/vsc-extension/src/HiddenPath.test.js out/vsc-extension/src/JavaRuntime.test.js out/vsc-extension/src/ExtensionModeUrl.test.js",
+    "test": "npm run compile && node --test out/vsc-extension/src/HiddenPath.test.js out/vsc-extension/src/JavaRuntime.test.js out/vsc-extension/src/ExtensionModeUrl.test.js out/vsc-extension/src/Log.test.js",
     "watch": "node watch.cjs"
   },
   "devDependencies": {

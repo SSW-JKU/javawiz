@@ -1,5 +1,6 @@
 import { Method } from '@/dto/AbstractSyntaxTree'
 import { InlineFn } from './render'
+import { sourceClassName } from '@/helpers/Common'
 import { InlinedFnMap } from './types'
 
 /**
@@ -24,7 +25,7 @@ export function createInlineMethodToggle (
 
     let method = methods[0]
     if (methods.length > 1) {
-      const selected = await createFunctionSelect(methods.map(m => m.className + ':' + m.signature))
+      const selected = await createFunctionSelect(methods.map(m => sourceClassName(m.className) + ':' + m.signature))
       if (selected < 0) return
       method = methods[selected]
     }

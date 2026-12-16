@@ -1,6 +1,7 @@
 package at.jku.ssw.wsdebug
 
 import at.jku.ssw.wsdebug.communication.DebugWebSocketServer
+import at.jku.ssw.wsdebug.logging.BackendLogFiles
 import at.jku.ssw.wsdebug.logging.TeeStream
 import kotlinx.coroutines.runBlocking
 import java.io.PrintStream
@@ -24,6 +25,39 @@ import kotlin.system.exitProcess
 
 private const val DEFAULT_PORT = 51234
 private const val STARTUP_TIMEOUT_SECONDS = 5L
+
+/**
+ * Prints neon-util's Java report like `neon.jvm.printFullJavaInformation()`, in the same section order,
+ * but without `printEnvironmentInformation()`: the log files in `~/.javawiz` are attached to bug reports,
+ * and environment values may contain personal data such as e-mail addresses or user names.
+ * When a new neon-util version adds a section, add it here as well.
+ */
+private fun printJavaInformationWithoutEnvironment() {
+    println()
+    println("|==================================|")
+    println("|======== JAVA INFORMATION ========|")
+    println("|==================================|")
+    neon.jvm.printRuntimeInformation()
+    neon.jvm.printOperatingSystemInformation()
+    neon.jvm.printMemoryInformation()
+    neon.jvm.printMemoryPoolInformation()
+    neon.jvm.printGarbageCollectorInformation()
+    neon.jvm.printMemoryManagerInformation()
+    neon.jvm.printThreadInformation()
+    neon.jvm.printClassLoadingInformation()
+    neon.jvm.printJitCompilationInformation()
+    neon.jvm.printBufferPoolInformation()
+    neon.jvm.printHotSpotVmFlags()
+    neon.jvm.printFlightRecorderInformation()
+    neon.jvm.printRuntimeResourceInformation()
+    neon.jvm.printProcessInformation()
+    neon.jvm.printLocalizationInformation()
+    neon.jvm.printModuleInformation()
+    neon.jvm.printJavaCompilerInformation()
+    neon.jvm.printJdiInformation()
+    println("==================================")
+    println()
+}
 
 internal fun parseWebSocketPort(args: Array<String>): Int {
     return if (args.isNotEmpty()) {
@@ -72,18 +106,25 @@ internal fun exitWhenParentEnds() {
 }
 
 fun runWithWebSocket(args: Array<String>) {
+    // Watch the parent first: an IDE that crashes while the backend is still starting must stop it too.
+    // Registered later, the parent could already be gone, and the backend would then keep running.
+    exitWhenParentEnds()
     runBlocking { // not yet needed, but using this we could run coroutines in the future
         try {
             val homeDir = System.getProperty("user.home")
 
             val dateString = SimpleDateFormat("yyyyMMdd").format(Date())
-            val stdoutLogFile = Path.of(homeDir, ".javawiz", "stdout_$dateString.log")
+            val stdoutLogFile = Path.of(homeDir, ".javawiz", "backend_stdout_$dateString.log")
+            BackendLogFiles.stdout = stdoutLogFile
+            BackendLogFiles.stdoutStart = BackendLogFiles.startOffsetOf(stdoutLogFile)
             if (stdoutLogFile.notExists()) {
                 stdoutLogFile.parent.createDirectories()
                 stdoutLogFile.createFile()
             }
             val stdoutLogStream = PrintStream(stdoutLogFile.outputStream(StandardOpenOption.APPEND), true)
-            val stderrLogFile = Path.of(homeDir, ".javawiz", "stderr_$dateString.log")
+            val stderrLogFile = Path.of(homeDir, ".javawiz", "backend_stderr_$dateString.log")
+            BackendLogFiles.stderr = stderrLogFile
+            BackendLogFiles.stderrStart = BackendLogFiles.startOffsetOf(stderrLogFile)
             if (stderrLogFile.notExists()) {
                 stderrLogFile.parent.createDirectories()
                 stderrLogFile.createFile()
@@ -97,7 +138,7 @@ fun runWithWebSocket(args: Array<String>) {
             System.setErr(stderrTeeStream)
 
             println("Java information:")
-            neon.jvm.printJavaInformation()
+            printJavaInformationWithoutEnvironment()
 
             val port = parseWebSocketPort(args)
             if (!isTcpPortAvailable(port)) {
@@ -138,7 +179,6 @@ fun runWithWebSocket(args: Array<String>) {
                 println("[Shutdown Hook] trying to stop websocket server")
                 websocketServer.stop()
             })
-            exitWhenParentEnds()
 
             thread {
                 // try {

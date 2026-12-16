@@ -6,6 +6,7 @@
  * This module therefore never stores its own copy: `zoomTransform(svg)` always returns the current state,
  * and the identity transform before the first zoom.
  */
+import { interpolate } from 'd3-interpolate'
 import { select } from 'd3-selection'
 // Adds selection.transition(), which the zoom animations below use.
 import 'd3-transition'
@@ -198,6 +199,11 @@ export class ViewZoom {
   constructor (contentSelector: string) {
     this.behavior = zoom<SVGSVGElement, unknown>()
       .scaleExtent(ZOOM.scaleExtent)
+      // d3-zoom's default animation (interpolateZoom) zooms far out while it pans a long way, for example
+      // from scale 1 to 0.04 and back for the Flowchart View's start position. When a step starts the next
+      // movement during that animation, the view keeps the in-between scale. Plain interpolation pans at a
+      // constant scale and changes the scale only in the direction of the target.
+      .interpolate(interpolate)
       .on('zoom', (event) => {
         // Only mouse and touch gestures have a source event; button and automatic movements do not.
         if (event.sourceEvent) this.initialPositionPending = false

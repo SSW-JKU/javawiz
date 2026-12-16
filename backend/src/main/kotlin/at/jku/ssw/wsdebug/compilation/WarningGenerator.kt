@@ -26,7 +26,39 @@ enum class UnsupportedFeature(val diagnostic: String) {
     PARALLEL_STREAM(
         "Parallel stream execution is unsupported; use a sequential stream instead. " +
                 "Explicit parallel calls are rejected even when followed by sequential()."
+    ),
+
+    // JavaWiz connects the program's standard input and output to pipes, not to a terminal. The JDK creates a
+    // console only for a terminal, so System.console() always returns null in JavaWiz. Every use is rejected, also
+    // one behind a null check: recognizing such checks reliably would need data-flow tracking.
+    CONSOLE(
+        "Reading input through System.console() is not supported: programs in JavaWiz do not run in a terminal, " +
+                "so System.console() returns null. Read input with a Scanner on System.in instead, " +
+                "for example new Scanner(System.in).nextLine()."
+    ),
+
+    // JavaWiz notices that a program waits for input only while it reads System.in (see $JavaWiz.trackStandardInput).
+    // A read through FileDescriptor.in bypasses System.in, so the program would wait without the console accepting input.
+    STANDARD_INPUT_FILE_DESCRIPTOR(
+        "Reading input through FileDescriptor.in is not supported: JavaWiz cannot see when such a read waits for input. " +
+                "Read input with a Scanner on System.in instead, for example new Scanner(System.in).nextLine()."
     )
+}
+
+/**
+ * Returns the unsupported way of reading input that [symbol] refers to, or null if it is not one. Comparing the
+ * resolved symbol instead of the source text finds every spelling (`System.console()`, `java.lang.System.console()`,
+ * a statically imported `console()`, `System::console`) and ignores the user's own `console()` methods or `in` fields.
+ */
+private fun unsupportedInputFeature(symbol: Symbol?): UnsupportedFeature? {
+    val owner = symbol?.owner?.qualifiedName?.toString() ?: return null
+    return when {
+        symbol is Symbol.MethodSymbol && symbol.name.contentEquals("console") && owner == "java.lang.System" ->
+            UnsupportedFeature.CONSOLE
+        symbol is Symbol.VarSymbol && symbol.name.contentEquals("in") && owner == "java.io.FileDescriptor" ->
+            UnsupportedFeature.STANDARD_INPUT_FILE_DESCRIPTOR
+        else -> null
+    }
 }
 
 fun generateWarnings(tree: JCTree.JCCompilationUnit): Set<String> {
@@ -50,7 +82,18 @@ class WarningGenerator() : TreeScanner() {
         if (IDENT_BLACKLIST.contains(name)) {
             warnings += name
         }
+        unsupportedInputFeature(tree.sym)?.let { unsupportedFeatures += it }
         super.visitIdent(tree)
+    }
+
+    override fun visitSelect(tree: JCTree.JCFieldAccess) {
+        unsupportedInputFeature(tree.sym)?.let { unsupportedFeatures += it }
+        super.visitSelect(tree)
+    }
+
+    override fun visitReference(tree: JCTree.JCMemberReference) {
+        unsupportedInputFeature(tree.sym)?.let { unsupportedFeatures += it }
+        super.visitReference(tree)
     }
 
 

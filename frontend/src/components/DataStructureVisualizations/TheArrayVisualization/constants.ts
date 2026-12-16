@@ -1,13 +1,6 @@
 import { TRANSFORMATION } from '@/helpers/constants'
 import { SVG } from '../constants'
 
-export const LOCAL_STORAGE = {
-  indexes: 'ARRAY_indexes',
-  showArgs: 'ARRAY_show-args',
-  onlyCurrentStackFrame: 'ARRAY_only-current-stack',
-  highlightIndexes: 'ARRAY_highlight-indexes'
-}
-
 export const HTML = {
   ids: {
     parentDiv: 'array-div',

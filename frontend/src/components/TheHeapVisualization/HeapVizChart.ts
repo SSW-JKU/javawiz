@@ -1,8 +1,8 @@
 import * as d3 from 'd3';
 import { graphviz } from 'd3-graphviz';
 import type { ZoomBehavior } from 'd3-zoom';
-import { ref, toRaw, watch } from 'vue';
-import { HoverInfo } from '@/hover/types';
+import { ref, shallowRef, toRaw, watch } from 'vue';
+import type { HighlightInfo } from '@/hover/types';
 import { HeapVizHeapArray } from './Types/HeapVizHeapArray';
 import { HeapVizHeapString } from './Types/HeapVizHeapString';
 import { ProcessedTraceState } from '@/dto/TraceState';
@@ -12,9 +12,10 @@ import { HeapVizReferenceVal } from './Types/HeapVizReferenceVal';
 import { HoverSynchronizer } from '@/hover/HoverSynchronizer';
 import { useHeapVizMetaStore } from '@/store/HeapVizMetaStore';
 import { useVisualizationStore } from '@/store/VisualizationStore';
-import { IHeapVizHeapItem } from './Types/HeapVizHeapItem';
 import { HeapVizHeapObject } from './Types/HeapVizHeapObject';
-import { collectHoverTargets, type HoverTarget, hoverInfosForTarget } from './hover';
+import { collectHoverTargets, type HoverTarget, hoverInfoForTarget } from './hover';
+import { conventionHighlightRule } from '@/hover/conventionHighlightRule';
+import { currentProcessedTraceState, useHighlights } from '@/hover/hoverState';
 import {
   CLUSTER_TITLE_FONT_SIZE,
   DEFAULT_TRANSITION_TIME,
@@ -24,7 +25,6 @@ import {
   NewLine
 } from './constants';
 import { ZOOM, zoomBy, zoomTransition } from '@/helpers/zooming';
-import { linkHeapItemsToLoadedClasses } from '@/debugger/processedTraceState';
 import type { DataStructureVisibilitySettings } from './DataStructureVisibility'
 import { MemoryViewRenderContext } from './MemoryViewRenderContext'
 import { processInjectedTitles } from './HeapLookup'
@@ -49,28 +49,32 @@ export class HeapVizChart {
     this.currentTraceState = state
     this.hoverTargets = collectHoverTargets(state)
   }
-  private highlightedItems = ref<HoverInfo[]>([])
+  /** The trace state the drawn HeapVizTraceState was built from; the highlights are derived from it. */
+  private readonly processedState = shallowRef<ProcessedTraceState | undefined>()
+  /** The current highlights; they follow both the hovered elements and `processedState`. */
+  private readonly highlights = useHighlights(conventionHighlightRule, () => this.processedState.value)
   private heapVizMetaStore = useHeapVizMetaStore()
   private lastRenderedDotString: string | null = null
   private visualizationStore = useVisualizationStore()
   private graphvizInstance: ReturnType<typeof graphviz> | null = null
   private readonly renderContext = new MemoryViewRenderContext()
-  private readonly hoverHandler = this.onHover.bind(this)
   private pendingUpdate = false
   /** Hover styles currently shown in the SVG; null while no SVG matches the current trace state. */
   private drawnHoverStyles: HoverStyles | null = null
   /** Elements of the current SVG by id, so a hover change does not search the DOM for each cell. */
   private svgElementsById = new Map<string, Element>()
   private stopTraceWatch: (() => void) | null = null
+  private stopHighlightWatch: (() => void) | null = null
 
   /** The callback lets wrapper-owned overlays redraw only after the replacement SVG is ready. */
-  constructor (private readonly onRenderComplete: () => void = () => {}) {}
+  constructor (private readonly onRenderComplete: () => void = () => {}) {
+    this.renderContext.setHighlightSource(() => this.highlights.value)
+  }
 
   public get store (): any { return this.visualizationStore }
   public get domReady (): boolean { return this.chartRootElement !== null }
 
   public init () {
-    this.highlightedItems = ref<HoverInfo[]>([])
     const generalStore = useGeneralStore()
     const cachedTraceState = ref<HeapVizTraceState>()
     this.stopTraceWatch?.()
@@ -78,35 +82,11 @@ export class HeapVizChart {
       newData = toRaw(newData)
       if (!newData)
         return
-      if (newData?.processedTraceState) {
-        cachedTraceState.value = new HeapVizTraceState(newData.processedTraceState, this.renderContext)
-      } else {
-        const first = newData.firstTraceState
-        if (!first)
-          return
-        const processedState: ProcessedTraceState = {
-          kind: 'ProcessedTraceState',
-          localUri: first.sourceFileUri,
-          line: first.line,
-          heapBeforeExecution: linkHeapItemsToLoadedClasses(first.heap, first.loadedClasses),
-          stackBeforeExecution: first.stack,
-          loadedClassesBeforeExecution: first.loadedClasses,
-          stateIndex: 0,
-          heapAfterExecution: linkHeapItemsToLoadedClasses(first.heap, first.loadedClasses),
-          stackAfterExecution: first.stack,
-          loadedClassesAfterExecution: first.loadedClasses
-        }
-        processedState.stackAfterExecution!.flatMap(frame => frame.localVariables).forEach(lv => {
-          lv.changed = true
-        })
-        processedState.loadedClassesAfterExecution!.flatMap(clazz => clazz.staticFields).forEach(sf => {
-          sf.changed = true
-        })
-        processedState.heapAfterExecution.forEach(item => {
-          item.isNew = true
-        })
-        cachedTraceState.value = new HeapVizTraceState(processedState, this.renderContext)
-      }
+      const processedState = currentProcessedTraceState()
+      if (!processedState)
+        return
+      this.processedState.value = processedState
+      cachedTraceState.value = new HeapVizTraceState(processedState, this.renderContext)
       this.traceState = cachedTraceState.value!
       this.redraw();
     }, { immediate: true })
@@ -177,13 +157,6 @@ export class HeapVizChart {
         }
       })
   }
-  public onHover (hoverInfos: HoverInfo[]) {
-    if (this.relevantChange(this.highlightedItems.value, hoverInfos)) {
-      this.highlightedItems.value = hoverInfos
-      this.renderContext.setHoverInfos(hoverInfos)
-      this.applyHoverColors()
-    }
-  }
   /**
    * Shows the current hover by recoloring the existing SVG instead of running a new Graphviz layout.
    * It builds the DOT string for the current hover, which is cheap compared with a layout, and copies
@@ -227,7 +200,8 @@ export class HeapVizChart {
     this.isMounted = false
     this.stopTraceWatch?.()
     this.stopTraceWatch = null
-    HoverSynchronizer.removeOnHover(this.hoverHandler)
+    this.stopHighlightWatch?.()
+    this.stopHighlightWatch = null
     d3.select(this.chartRootElement).on('.heapviz', null)
     this.chartRootElement = null
     this.graphvizInstance = null
@@ -278,16 +252,12 @@ export class HeapVizChart {
           return
         this.isInitialized = true
         this.redraw()
-        HoverSynchronizer.onHover(this.hoverHandler)
+        this.stopHighlightWatch?.()
+        this.stopHighlightWatch = watch(this.highlights, (next, previous) => {
+          if (changesMemoryViewColors(previous, next))
+            this.applyHoverColors()
+        })
       })
-  }
-  private relevantChange (current: HoverInfo[], next: HoverInfo[]) {
-    const changes = (new Set(current) as any).symmetricDifference(new Set(next))
-    for (const hoverInfo of changes) {
-      if (hoverInfo.kind !== 'Line' && hoverInfo.kind !== 'Condition')
-        return true
-    }
-    return false
   }
   private getNodes (): string {
     const dotString = NewLine + this.getStackAndStaticsNodeCluster() + NewLine + this.getHeapNodeCluster()
@@ -332,7 +302,7 @@ export class HeapVizChart {
     // higher. Right after a method returns, `faked` items are the objects it left without a reference; they have
     // no incoming arrow. Declaring them first puts them below the referenced objects, so those keep their place
     // instead of being pushed down for one step.
-    const visibleItems = this.traceState.heapAfterExecution.filter(heapItem => heapItem.isVisible)
+    const visibleItems = [...this.traceState.heapAfterExecution.values()].filter(heapItem => heapItem.isVisible)
     for (const heapItem of [...visibleItems.filter(item => item.faked), ...visibleItems.filter(item => !item.faked)])
       dotString += heapItem.renderNode()
     if (this.hasVisibleHeapItems()) {
@@ -346,7 +316,11 @@ export class HeapVizChart {
 
   /** An empty heap gets no anchor, so Graphviz keeps leaving the empty Heap box out of the drawing. */
   private hasVisibleHeapItems (): boolean {
-    return this.traceState.heapAfterExecution.some(heapItem => heapItem.isVisible)
+    for (const heapItem of this.traceState.heapAfterExecution.values()) {
+      if (heapItem.isVisible)
+        return true
+    }
+    return false
   }
 
   private calculateNodeVisibility (): void {
@@ -355,13 +329,13 @@ export class HeapVizChart {
     if (this.traceState == null) {
       return
     }
-    this.traceState.heapAfterExecution.forEach(e => {
+    for (const e of this.traceState.heapAfterExecution.values()) {
       e.isVisible = e.faked
       if (e.faked) {
         ids.push(e.id)
         toVisit.push(e.id)
       }
-    })
+    }
     for (const stackFrame of this.traceState.stackAfterExecution) {
       for (const localVar of stackFrame.localVariables) {
         if (localVar.value instanceof HeapVizReferenceVal) {
@@ -395,7 +369,7 @@ export class HeapVizChart {
     }
     while (toVisit.length > 0) {
       const nextId = toVisit.pop()!
-      const nextItem = this.getHeapItemById(nextId)
+      const nextItem = this.traceState.heapAfterExecution.get(nextId)!
       if (!nextItem) {
         console.error('could not find heap object with ID ' + nextId)
         console.error(this.traceState.heapAfterExecution)
@@ -436,10 +410,6 @@ export class HeapVizChart {
         }
       }
     }
-  }
-  // Must be called with valid ID!!!
-  private getHeapItemById (id: number): IHeapVizHeapItem {
-    return this.traceState.heapAfterExecution.find(ho => ho.id === id)!
   }
 
   private identifierAtEventTarget (target: EventTarget | null): string | null {
@@ -496,13 +466,23 @@ export class HeapVizChart {
         // see JW-264 for an explanation on why we use mousemove on the entire Memory View rather than mouseenter/exit on objects within the Memory View
         const cellIdentifier = this.identifierAtEventTarget(event.target)
         if (cellIdentifier == null) {
-          HoverSynchronizer.hover([])
+          HoverSynchronizer.clear()
           return
         }
-        // Ids that are not records, such as edges or table headers, have no target and send no hover infos.
+        // Ids that are not records, such as edges or table headers, have no target and hover nothing.
         const target = this.hoverTargets.get(identifierFromSvgCellIdentifier(cellIdentifier))
-        HoverSynchronizer.hover(target ? hoverInfosForTarget(target, this.traceState) : [])
+        HoverSynchronizer.hover(target ? [hoverInfoForTarget(target)] : [])
       })
   }
 
+}
+
+/**
+ * True when the change from `previous` to `next` can change a color in the Memory View. Code lines and
+ * conditions are never drawn there, so hovering from one code line to the next needs no recoloring.
+ */
+function changesMemoryViewColors (previous: readonly HighlightInfo[], next: readonly HighlightInfo[]): boolean {
+  const drawn = (highlights: readonly HighlightInfo[]) =>
+    JSON.stringify(highlights.filter(highlight => highlight.element.kind !== 'Line' && highlight.element.kind !== 'Condition'))
+  return drawn(previous) !== drawn(next)
 }

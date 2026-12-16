@@ -3,7 +3,7 @@ digraph backend_marble_generation {
         label="JavaWiz stream instrumentation and visualization — compile time to frontend"
         labelloc=t labeljust=l margin=0.18 nodesep=0.28 rankdir=TB ranksep=0.72
         splines=polyline compound=true newrank=true]
-    node [fontname="Arial" fontsize=10 margin="0.08,0.04"]
+    node [fontname="Arial" fontsize=10 shape=plain]
     edge [color="#64748B" fontcolor="#334155" fontname="Arial" fontsize=9 penwidth=1.15 arrowsize=0.68]
 
     subgraph cluster_compile {
@@ -12,7 +12,7 @@ digraph backend_marble_generation {
         compiler [label=<
             <TABLE BORDER="0" CELLBORDER="1" COLOR="#6B9DC8" CELLSPACING="0" CELLPADDING="6">
                 <TR><TD BGCOLOR="#D7EAF9"><B>OnTheFlyCompiler</B><BR/><FONT POINT-SIZE="9">parse → attribute → rewrite → compile</FONT></TD></TR>
-                <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">One OperationIdAllocator per compile request.<BR/>No compile-time stream owns another operation.</FONT></TD></TR>
+                <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">One OperationIdAllocator per compile request.<BR/>No compile-time stream owns another operation.<BR/>WarningGenerator flags parallel() and parallelStream() calls;<BR/>the compile request is then refused (sequential streams only).</FONT></TD></TR>
             </TABLE>>]
         visitor [label=<
             <TABLE BORDER="0" CELLBORDER="1" COLOR="#6B9DC8" CELLSPACING="0" CELLPADDING="6">
@@ -27,12 +27,12 @@ digraph backend_marble_generation {
         instrumentation [label=<
             <TABLE BORDER="0" CELLBORDER="1" COLOR="#6B9DC8" CELLSPACING="0" CELLPADDING="6">
                 <TR><TD BGCOLOR="#D7EAF9"><B>Instrumentation</B><BR/><FONT POINT-SIZE="9">source rewriting</FONT></TD></TR>
-                <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">Sources get START peeks; intermediates get IN/OUT peeks.<BR/>Terminals get completion wrappers; flatMap gets a child wrapper.</FONT></TD></TR>
+                <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">Sources get a traceStreamSource peek; intermediates get IN/OUT peeks.<BR/>Terminals get completion wrappers with streamFrameDepth() first.<BR/>Collectors get accumulator wrappers; flatMap and<BR/>Collectors.flatMapping mappers get child wrappers.</FONT></TD></TR>
             </TABLE>>]
         rewritten [label=<
             <TABLE BORDER="0" CELLBORDER="1" COLOR="#6B9DC8" CELLSPACING="0" CELLPADDING="6">
                 <TR><TD BGCOLOR="#D7EAF9"><B>Instrumented debuggee source</B><BR/><FONT POINT-SIZE="9">the code actually compiled</FONT></TD></TR>
-                <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">User code plus $JavaWiz.traceStream(...),<BR/>completeStreamVisualization(...), and flatMap wrappers.</FONT></TD></TR>
+                <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">User code plus $JavaWiz.traceStreamSource(...), traceStream(...),<BR/>completeStreamVisualization(...), collector and flatMap wrappers.</FONT></TD></TR>
             </TABLE>>]
         compiler -> visitor [label="attributed AST"]
         visitor -> operationInfo [label="one record per operation site"]
@@ -46,24 +46,23 @@ digraph backend_marble_generation {
         javaWiz [label=<
             <TABLE BORDER="0" CELLBORDER="1" COLOR="#68A98A" CELLSPACING="0" CELLPADDING="6">
                 <TR><TD BGCOLOR="#D8F1E3"><B>$JavaWiz</B><BR/><FONT POINT-SIZE="9">generated helper inside the debuggee</FONT></TD></TR>
-                <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">activeStreamFrames is a runtime stack.<BR/>A first START opens an execution; flatMap pre-opens children.<BR/>Completion pops and restores the parent.</FONT></TD></TR>
+                <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">activeStreamFrames is a runtime stack; the top frame is active.<BR/>A first source element opens an execution, as a child of the<BR/>running one if a stream is already running; flatMap pre-opens children.<BR/>Completion pops back to its streamFrameDepth and restores the parent.</FONT></TD></TR>
             </TABLE>>]
         sourceHook [label=<
             <TABLE BORDER="0" CELLBORDER="1" COLOR="#C99A2E" CELLSPACING="0" CELLPADDING="6">
                 <TR><TD BGCOLOR="#FFF0C2"><B>Source hook</B><BR/><FONT POINT-SIZE="9">lazy START</FONT></TD></TR>
-                <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">peek(element → traceStream("START", ...))<BR/>The first element assigns the execution ID.</FONT></TD></TR>
+                <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">peek($JavaWiz.traceStreamSource("of", 0, "1, 2"))<BR/>StreamSourceTracer enters its frame (enterSourceFrame)<BR/>and calls traceStream("START", ...).<BR/>The first element assigns the execution ID or adopts a flatMap frame.</FONT></TD></TR>
             </TABLE>>]
         operationHooks [label=<
             <TABLE BORDER="0" CELLBORDER="1" COLOR="#C99A2E" CELLSPACING="0" CELLPADDING="6">
-                <TR><TD BGCOLOR="#FFF0C2"><B>Operation hooks</B><BR/><FONT POINT-SIZE="9">element and completion events</FONT></TD></TR>
-                <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">IN/OUT peeks carry operation-site IDs.<BR/>Terminal wrappers preserve the return value and publish completion data.</FONT></TD></TR>
+                <TR><TD BGCOLOR="#FFF0C2"><B>Operation hooks</B><BR/><FONT POINT-SIZE="9">element, collector, and completion events</FONT></TD></TR>
+                <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">IN/OUT peeks carry operation-site IDs.<BR/>Collector wrappers trace the accumulator after every element<BR/>and close child streams a callback left open (endUnfinishedChildStreams).<BR/>Terminal wrappers preserve the return value and publish completion data.</FONT></TD></TR>
             </TABLE>>]
         flatMap [label=<
             <TABLE BORDER="0" CELLBORDER="1" COLOR="#C99A2E" CELLSPACING="0" CELLPADDING="6">
-                <TR><TD BGCOLOR="#FFF0C2"><B>flatMap child wrapper</B><BR/><FONT POINT-SIZE="9">object and primitive streams</FONT></TD></TR>
-                <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">Opens a child before consumption; restores the parent around downstream action.<BR/>Exhaustion calls endNestedFlatmapStream, including empty children.</FONT></TD></TR>
+                <TR><TD BGCOLOR="#FFF0C2"><B>flatMap child wrapper</B><BR/><FONT POINT-SIZE="9">flatMap, primitive flatMaps, Collectors.flatMapping</FONT></TD></TR>
+                <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">Opens a child before consumption; restores the parent around downstream action.<BR/>Exhaustion calls endNestedFlatmapStream, including empty children.<BR/>wrapFlatMappingMapper applies the same wrapper inside a collector.</FONT></TD></TR>
             </TABLE>>]
-        rewritten -> javaWiz [label="executed helper calls"]
         javaWiz -> sourceHook [label="source operation"]
         javaWiz -> operationHooks [label="intermediate / terminal"]
         javaWiz -> flatMap [label="nested stream boundary"]
@@ -75,12 +74,12 @@ digraph backend_marble_generation {
         jdi [label=<
             <TABLE BORDER="0" CELLBORDER="1" COLOR="#68A98A" CELLSPACING="0" CELLPADDING="6">
                 <TR><TD BGCOLOR="#D8F1E3"><B>JDIVirtualMachine</B><BR/><FONT POINT-SIZE="9">MethodExit adapter</FONT></TD></TR>
-                <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">Reads trace arguments and $JavaWiz static fields:<BR/>active execution, completed execution, operation, result.</FONT></TD></TR>
+                <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">Reads trace arguments and $JavaWiz static fields:<BR/>active execution, completed execution, operation, result.<BR/>readCollectorState reads collect states and the collect result.</FONT></TD></TR>
             </TABLE>>]
         event [label=<
             <TABLE BORDER="0" CELLBORDER="1" COLOR="#C99A2E" CELLSPACING="0" CELLPADDING="6">
                 <TR><TD BGCOLOR="#FFF0C2"><B>Normalized stream event</B><BR/><FONT POINT-SIZE="9">backend recording input</FONT></TD></TR>
-                <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">START, IN, OUT, END/completion, or child exhaustion<BR/>with operation ID and active runtime execution ID.</FONT></TD></TR>
+                <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">START, IN, OUT, END, COMPLETION, collector state, or child exhaustion<BR/>with operation ID and active runtime execution ID.</FONT></TD></TR>
             </TABLE>>]
         tracer [label=<
             <TABLE BORDER="0" CELLBORDER="1" COLOR="#3D8B68" CELLSPACING="0" CELLPADDING="6">
@@ -92,19 +91,18 @@ digraph backend_marble_generation {
                 <TR><TD BGCOLOR="#FFF0C2"><B>StreamExecution</B><BR/><FONT POINT-SIZE="9">one runtime execution</FONT></TD></TR>
                 <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">id is the runtime execution ID.<BR/>parentStreamExecution links nested execution.<BR/>Ordered events and operation indexes are local.</FONT></TD></TR>
             </TABLE>>]
-        javaWiz -> jdi [label="MethodExit"]
         jdi -> event [label="normalize"]
         event -> tracer [label="dispatch"]
         tracer -> execution [label="create / activate / pop"]
     }
 
     subgraph cluster_projection {
-        label="4  PROJECTION — turn execution events into marble data"
+        label="4  PROJECTION — turn execution events into marble data" labelloc=b
         color="#C5B0E3" fontcolor="#5B3C82" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#F7F2FD"
         generator [label=<
             <TABLE BORDER="0" CELLBORDER="1" COLOR="#9A78C2" CELLSPACING="0" CELLPADDING="6">
                 <TR><TD BGCOLOR="#E8DDF5"><B>MarbleDiagramGenerator</B><BR/><FONT POINT-SIZE="9">pure projection and layout</FONT></TD></TR>
-                <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">Uses first-observed operation order, not adjacent IDs.<BR/>Creates lanes, marbles, lineage links, labels,<BR/>coordinates, colors, and playback steps.</FONT></TD></TR>
+                <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">Uses first-observed operation order, not adjacent IDs.<BR/>Creates lanes, marbles, lineage links, labels,<BR/>coordinates, colors, and playback steps.<BR/>Links each collected value to the element it came from.</FONT></TD></TR>
             </TABLE>>]
         data [label=<
             <TABLE BORDER="0" CELLBORDER="1" COLOR="#C99A2E" CELLSPACING="0" CELLPADDING="6">
@@ -113,14 +111,19 @@ digraph backend_marble_generation {
             </TABLE>>]
         frontend [label=<
             <TABLE BORDER="0" CELLBORDER="1" COLOR="#64748B" CELLSPACING="0" CELLPADDING="6">
-                <TR><TD BGCOLOR="#E2E8F0"><B>Frontend StreamViz</B><BR/><FONT POINT-SIZE="9">JSON consumer</FONT></TD></TR>
-                <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">Renders lanes, values, parent/child streams,<BR/>links, colors, and time-travel playback.</FONT></TD></TR>
+                <TR><TD BGCOLOR="#E2E8F0"><B>Frontend Stream View</B><BR/><FONT POINT-SIZE="9">JSON consumer</FONT></TD></TR>
+                <TR><TD ALIGN="LEFT" BGCOLOR="#FFFFFF"><FONT POINT-SIZE="9">Renders lanes, values, parent/child streams, collector results,<BR/>links, colors, and time-travel playback.</FONT></TD></TR>
             </TABLE>>]
-        execution -> generator [label="ordered event history"]
-        tracer -> generator [label="completion boundary"]
         generator -> data [label="project all executions"]
         data -> frontend [label="TraceState / WebSocket JSON"]
     }
+
+    // Edges between clusters are declared here: an edge inside a cluster would also make its other node a member
+    // of that cluster, and the clusters would overlap.
+    rewritten -> javaWiz [label="executed helper calls"]
+    javaWiz -> jdi [label="MethodExit" minlen=2]
+    execution -> generator [label="ordered event history"]
+    tracer -> generator [label="completion boundary"]
 
     example [label=<
         <TABLE BORDER="0" CELLBORDER="1" COLOR="#B96E6E" CELLSPACING="0" CELLPADDING="6">

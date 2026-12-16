@@ -64,27 +64,38 @@ export class FileManager {
     this._openFile = files[0].localUri
   }
 
+  /**
+   * Opens the example in `examples/<dirName>`, whose `config.json` lists its source files.
+   * Returns false, and leaves the open files unchanged, when the example cannot be loaded.
+   */
   public async openExample (dirName: string): Promise<boolean> {
-    const response = await fetch(`${EXAMPLE_URL}/${dirName}/config.json`)
-    if (!response.ok) {
-      return false
-    }
-
-    const config = await response.json()
-    const valid = this.ajv.validate(schema, config)
-    if (!valid) {
-      return false
-    }
-
+    // A server may answer a missing example with its start page and status 200, as the Vite development
+    // server does, so reading config.json as JSON can throw. A failed request throws as well. Both mean
+    // that the example cannot be loaded, like a 404.
     const fileContents = [] as DebuggerProtocol.ClassContent[]
-    for (const fileName of config.sources) {
-      const fileResponse = await fetch(`${EXAMPLE_URL}/${dirName}/${fileName}`)
-      if (!fileResponse.ok) {
+    try {
+      const response = await fetch(`${EXAMPLE_URL}/${dirName}/config.json`)
+      if (!response.ok) {
         return false
       }
 
-      const fileContent = await fileResponse.text()
-      fileContents.push({ localUri: fileName, content: fileContent })
+      const config = await response.json()
+      const valid = this.ajv.validate(schema, config)
+      if (!valid) {
+        return false
+      }
+
+      for (const fileName of config.sources) {
+        const fileResponse = await fetch(`${EXAMPLE_URL}/${dirName}/${fileName}`)
+        if (!fileResponse.ok) {
+          return false
+        }
+
+        const fileContent = await fileResponse.text()
+        fileContents.push({ localUri: fileName, content: fileContent })
+      }
+    } catch (_) {
+      return false
     }
 
     this.setFileContents(fileContents)

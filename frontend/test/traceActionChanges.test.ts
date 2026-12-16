@@ -35,3 +35,19 @@ test('the comparison across several states leaves the per-step flags unchanged',
 test('a step that creates an object marks it as new', async () => {
   await runSupport('runNewHeapItemAssertions')
 })
+
+test('the Flowchart View values highlight every change since the shown state', async () => {
+  await runSupport('runFlowChartOverlayAssertions')
+})
+
+test('the Flowchart View values mark every value of the first state as changed', async () => {
+  await runSupport('runFirstStateFlowChartAssertions')
+})
+
+test('the first state is processed from a copy with everything new', async () => {
+  await runSupport('runFirstStateProcessedAssertions')
+})
+
+test('the data-structure views build the first state from its processed state', async () => {
+  await runSupport('runFirstStateDataStructureGraphAssertions')
+})

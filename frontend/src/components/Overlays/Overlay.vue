@@ -1,5 +1,7 @@
 <template>
-  <dialog ref="dialog">
+  <!-- The browser closes a modal dialog on Escape by itself. Reporting that close keeps the store flag that
+       controls this overlay in sync, so the overlay's button opens it again with one click. -->
+  <dialog ref="dialog" @close="() => emit('closeDialog')">
     <div class="header">
       <img class="wizard-img" src="../../assets/icons/wizard.svg" alt="Image of Wizard">
       <span class="title">{{ title }}</span>

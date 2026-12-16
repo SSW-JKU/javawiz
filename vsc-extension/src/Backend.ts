@@ -6,9 +6,10 @@ import * as os from 'os'
 import Shared from '../../shared/src/Shared'
 import kill from 'tree-kill'
 import { checkJavaRuntime, javaExecutable, JavaRuntimeCompatibilityError } from './JavaRuntime'
+import { log, logError } from './Log'
 
 const ASSETS_PATH_SEGMENTS = ['out', 'assets', 'backend', 'libs']
-const BACKEND_JAR = 'backend-2.4.3.jar'
+const BACKEND_JAR = 'backend-2.5.0.jar'
 
 export class Backend {
   private static running = false
@@ -41,6 +42,7 @@ export class Backend {
     }
 
     Backend.running = true
+    log(`Starting backend with ${javaExecutable('java', javaHome)} on port ${port}`)
     Backend.process = child_process.spawn(
       javaExecutable('java', javaHome),
       [
@@ -62,6 +64,7 @@ export class Backend {
     Backend.process.stderr?.on('data', (data) => {
       Shared.logDebug(`Backend error: ${data}`)
       if (Backend.running) {
+        logError(`Backend failed: ${data}`)
         vscode.window.showErrorMessage('JavaWiz failed.\n' +
                     'Maybe your JDK / PATH environment variable was not correctly set up.\n' +
                     'Please contact the developers and provide following error message:\n' +
@@ -80,6 +83,7 @@ export class Backend {
       }
     })
       */
+    Backend.process.on('exit', (code, signal) => log(`Backend ended (exit code ${code}, signal ${signal})`))
     await new Promise((resolve, reject) => {
       Backend.timeout = setTimeout(() => reject('could not launch backend within 15 seconds'), 15000)
       Backend.process.stdout?.on('data', (data) => {

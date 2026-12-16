@@ -10,7 +10,7 @@ function isVariableToListNodePointer (listNodeBoxOrPointer: ListNodeBox | Variab
   return 'sourceVariableIdentifier' in listNodeBoxOrPointer
 }
 
-export function isHighlighted (hoveredInfos: HoverInfo[], listNodeBoxOrPointer: ListNodeBox | VariableToListNodePointer, fieldIndex: number = -1): boolean {
+export function isHighlighted (highlighted: HoverInfo[], listNodeBoxOrPointer: ListNodeBox | VariableToListNodePointer, fieldIndex: number = -1): boolean {
   if (listNodeBoxOrPointer === undefined) return false
   // a null pointer has no target, and a list node box without graph node shows nothing to highlight
   if (isVariableToListNodePointer(listNodeBoxOrPointer)
@@ -18,7 +18,7 @@ export function isHighlighted (hoveredInfos: HoverInfo[], listNodeBoxOrPointer: 
     : listNodeBoxOrPointer.dataStructureGraphNode === undefined) return false
   let isListNodeBoxOrPointerHighlighted = false
 
-  for (const hInfo of hoveredInfos) {
+  for (const hInfo of highlighted) {
     if (hInfo.kind === 'Field' || hInfo.kind === 'Local' || hInfo.kind === 'Static') {
       // check if a pointer is highlighted
       if (isVariableToListNodePointer(listNodeBoxOrPointer)) {
@@ -55,47 +55,45 @@ export function isHighlightedRef (hoveredRefs: HoverInfo[], box: ListNodeBox | V
   return false
 }
 
-export function isHighlightedNextFieldPointer (hoveredInfos: HoverInfo[], pointer: NextFieldPointer): boolean {
+export function isHighlightedNextFieldPointer (highlighted: HoverInfo[], pointer: NextFieldPointer): boolean {
   if (pointer.targetListNodeBox.nextFieldPosition === -1) return false
   const fromNode = (pointer.sourceListNodeBox.dataStructureGraphNode?.traceElement as HeapObject)
   const toNode = (pointer.targetListNodeBox.dataStructureGraphNode?.traceElement as HeapObject)
 
-  for (const hInfo of hoveredInfos) {
+  for (const hInfo of highlighted) {
     if (hInfo.kind !== 'Field') continue
     if (fromNode.id === hInfo.objId) {
-      return hoveredInfos.some(hInfo => hInfo.kind === 'HeapObject' && toNode.id === hInfo.objId)
+      return highlighted.some(hInfo => hInfo.kind === 'HeapObject' && toNode.id === hInfo.objId)
     }
   }
   return false
 }
 
-export function isHighlightedNodeRefField (hoveredInfos: HoverInfo[], objId: number, fieldName: string) {
-  return hoveredInfos.some(info =>
+export function isHighlightedNodeRefField (highlighted: HoverInfo[], objId: number, fieldName: string) {
+  return highlighted.some(info =>
     info.kind === 'Field' &&
       info.objId === objId &&
       info.name === fieldName)
 }
 
-export function getListNodeHoverInfo (node: HeapObject, name: string = ''): HoverInfo[] {
-  const hoverInfos: HoverInfo[] = []
+/**
+ * The hover info for a list node: the field `name` of `node`, or the node itself when no name is given.
+ * Undefined when there is no node.
+ */
+export function getListNodeHoverInfo (node: HeapObject, name: string = ''): HoverInfo | undefined {
   if (!node) {
-    return []
+    return undefined
   }
 
   if (name.length > 0) {
     const currField = node.fields.find(field => field.name === name)!
     const reference = 'reference' in currField.value ? currField.value.reference : -1
-    hoverInfos.push(createHoverField(node.id, currField.name, reference))
-
-    if (reference !== -1) {
-      hoverInfos.push(createHoverHeapObject(reference))
-    }
-  } else {
-    hoverInfos.push(createHoverHeapObject(node.id))
+    return createHoverField(node.id, currField.name, reference)
   }
-  return hoverInfos
+  return createHoverHeapObject(node.id)
 }
 
-export function onHover (hoverInfos: HoverInfo[]) {
-  HoverSynchronizer.hover(hoverInfos)
+/** Sends the element under the mouse as the only hovered element, or none. */
+export function onHover (hovered: HoverInfo | undefined) {
+  HoverSynchronizer.hover(hovered ? [hovered] : [])
 }

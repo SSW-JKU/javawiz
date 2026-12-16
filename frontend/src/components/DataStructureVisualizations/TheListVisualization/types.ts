@@ -18,7 +18,8 @@ export interface ListNodeBox {
   column: number,
   /**
    * Grid row of the box, counted from 0 at the top. Each chain of nodes that is not reached through the next field of
-   * an already drawn node gets its own row. The row's y coordinate in SVG units is `rowYCoordinates[row]`.
+   * an already drawn node gets its own row. Chains start at nodes that no next field points to, so a variable pointing
+   * into the middle of a list does not split it. The row's y coordinate in SVG units is `rowYCoordinates[row]`.
    */
   row: number,
   /**

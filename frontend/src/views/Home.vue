@@ -6,6 +6,7 @@
     <TheAboutOverlay />
     <TheReportOverlay />
     <HistoryDSLInfoOverlay />
+    <TheSettingsOverlay />
     <PetUiAnnotations />
     <TheToolbar
       @connect="connect"
@@ -42,6 +43,7 @@ import TheHelpOverlay from '@/components/Overlays/TheHelpOverlay.vue'
 import TheAboutOverlay from '@/components/Overlays/TheAboutOverlay.vue'
 import TheReportOverlay from '@/components/Overlays/TheReportOverlay.vue'
 import HistoryDSLInfoOverlay from '@/components/Overlays/HistoryDSLInfoOverlay.vue'
+import TheSettingsOverlay from '@/components/Overlays/TheSettingsOverlay.vue'
 import TheNotifications from '@/components/TheNotifications/TheNotifications.vue'
 import TheFileHandler from '@/components/TheFileHandler.vue'
 import PetUiAnnotations from '@/components/PetUiAnnotations.vue'
@@ -50,6 +52,7 @@ import 'splitpanes/dist/splitpanes.css'
 import * as d3 from 'd3'
 import { ExtensionCommunication } from '@/helpers/ExtensionCommunication'
 import { parsePortParameter } from '@/helpers/portParameter'
+import { readLocalStorage, writeLocalStorage } from '@/helpers/localStorage'
 import { onMounted, ref } from 'vue'
 import shared from '@Shared/Shared'
 import {
@@ -215,10 +218,10 @@ onMounted(async () => {
         }
       }
     } else {
-      const oldEditorText = localStorage.getItem('EDITOR_TEXT')
+      const oldEditorText = readLocalStorage('EDITOR_TEXT')
       if (oldEditorText) {
         try {
-          const editorTextArray = JSON.parse(localStorage.getItem('EDITOR_TEXT')!) as Array<[string, string]>
+          const editorTextArray = JSON.parse(oldEditorText) as Array<[string, string]>
           generalStore.fileManager.setFileContents(editorTextArray.map(([localUri, content]) => ({ localUri, content })))
         } catch (_) {
           generalStore.notifications.show({ kind: 'LocalStorageLoadingError' })
@@ -234,7 +237,7 @@ onMounted(async () => {
   generalStore.fileManager.addListener(_ => {
     generalStore.debugger.resetTrace()
     if (!generalStore.vscExtensionMode) {
-      localStorage.setItem('EDITOR_TEXT', JSON.stringify([...generalStore.fileManager.fileContents]))
+      writeLocalStorage('EDITOR_TEXT', JSON.stringify([...generalStore.fileManager.fileContents]))
     }
   })
 

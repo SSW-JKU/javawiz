@@ -1,62 +1,204 @@
-<!-- Disclaimer: This HTML file was generated using You.com's AI technology. -->
 <!doctype html>
+<!--
+  Start page of the JavaWiz tool window in IntelliJ. It is shown before a program runs and after a session stops.
+  The build (processResources in intellij-plugin/build.gradle.kts) copies the logo and the title font next to this
+  file and writes the plugin version into the placeholder in the header. The page must not load anything from the
+  internet.
+  Keep the description, team, and contact in line with the About popup of the frontend and the website.
+-->
 <html lang="en">
 <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>JavaWiz</title>
-    <!-- Google Fonts for a modern look -->
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700&family=Roboto&display=swap" rel="stylesheet">
-    <style>
-        body {
-            min-height: 100vh;
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            font-family: 'Roboto', Arial, sans-serif;
-            background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-        .card {
-            background: #fff;
-            border-radius: 24px;
-            box-shadow: 0 8px 32px rgba(31, 38, 135, 0.2);
-            padding: 48px 36px;
-            max-width: 420px;
-            text-align: center;
-        }
-        h1 {
-            font-family: 'Montserrat', sans-serif;
-            font-size: 2.5rem;
-            color: #3a3a3a;
-            margin-bottom: 18px;
-            letter-spacing: 1px;
-        }
-        p {
-            font-size: 1.15rem;
-            color: #555;
-            margin-bottom: 0;
-        }
-        @media (max-width: 600px) {
-            .card {
-                padding: 28px 10px;
-                max-width: 95vw;
-            }
-            h1 {
-                font-size: 2rem;
-            }
-        }
-    </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JavaWiz</title>
+  <style>
+    /* The JavaWiz colors, with the names and values of frontend/src/helpers/colors.ts. */
+    :root {
+      --jw-primary-blue: #163150;
+      --jw-secondary-blue: #315277;
+      --jw-action-blue: #007bff;
+      --jw-pale-blue: #c8d8e8;
+      --jw-light-gray: #eeeeee;
+      --jw-light-medium-gray: #cccccc;
+      --jw-medium-gray: #999999;
+      --jw-dark-gray: #444444;
+    }
+
+    /* The font of the "JavaWiz" title in the frontend's toolbar. */
+    @font-face {
+      font-family: "Unica One";
+      src: url("UnicaOne-Regular.ttf");
+    }
+
+    body {
+      margin: 0;
+      background: var(--jw-light-gray);
+      color: var(--jw-dark-gray);
+      /* The frontend's font stack (frontend/src/views/Home.vue). */
+      font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    header {
+      background: var(--jw-primary-blue);
+      color: white;
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+    }
+
+    header img {
+      width: 44px;
+      height: 44px;
+    }
+
+    .title {
+      font-family: "Unica One", cursive;
+      font-size: 2rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      line-height: 1;
+    }
+
+    .version {
+      font-family: "Unica One", cursive;
+      font-size: 1.1rem;
+      color: var(--jw-pale-blue);
+      margin-left: 6px;
+    }
+
+    .tagline {
+      font-size: 0.9rem;
+      opacity: 0.85;
+      margin-top: 4px;
+      white-space: nowrap;
+    }
+
+    /* In a narrow tool window, the tagline would wrap into a ragged block next to the logo, so it is left out. */
+    @media (max-width: 560px) {
+      .tagline {
+        display: none;
+      }
+    }
+
+    .developed-by {
+      margin-left: auto;
+      text-align: right;
+      font-size: 0.8rem;
+      opacity: 0.85;
+    }
+
+    main {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 20px 16px;
+      display: grid;
+      gap: 16px;
+    }
+
+    section {
+      background: white;
+      border: 1px solid var(--jw-light-medium-gray);
+      border-radius: 6px;
+      padding: 16px 20px;
+    }
+
+    h2 {
+      margin: 0 0 8px;
+      font-size: 1.05rem;
+      color: var(--jw-primary-blue);
+    }
+
+    .start {
+      border-left: 5px solid var(--jw-action-blue);
+    }
+
+    .start ul {
+      margin: 6px 0 0;
+      padding-left: 22px;
+    }
+
+    code {
+      background: var(--jw-light-gray);
+      padding: 1px 4px;
+      border-radius: 3px;
+    }
+
+    a {
+      color: var(--jw-action-blue);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    .contact {
+      margin: 10px 0 0;
+    }
+
+    .more {
+      display: block;
+      text-align: center;
+      background: var(--jw-primary-blue);
+      color: white;
+      font-size: 1.4rem;
+      padding: 18px 16px;
+      border-radius: 6px;
+    }
+
+    .more:hover {
+      background: var(--jw-secondary-blue);
+      text-decoration: none;
+    }
+
+    footer {
+      text-align: center;
+      font-size: 0.85rem;
+      color: var(--jw-medium-gray);
+      padding: 4px 16px 20px;
+    }
+
+    footer a {
+      margin: 0 6px;
+    }
+  </style>
 </head>
 <body>
-<div class="card">
-    <h1>Welcome to JavaWiz!</h1>
-    <p>
-        To begin your debugging journey, please start JavaWiz using the <strong>Debug with JavaWiz</strong> option.
-    </p>
-</div>
+<header>
+  <img src="wizard-hat.svg" alt="JavaWiz logo">
+  <div>
+    <div><span class="title">JavaWiz</span><span class="version">V${pluginVersion}</span></div>
+    <div class="tagline">The visual debugger for learning Java</div>
+  </div>
+  <div class="developed-by">developed @ JKU<br>by the SSW team</div>
+</header>
+<main>
+  <section class="start">
+    <h2>Start debugging</h2>
+    Open a Java file with a <code>main</code> method and start it with <strong>Debug <em>File</em> with JavaWiz</strong>:
+    <ul>
+      <li>click the JavaWiz icon next to the <code>main</code> method,</li>
+      <li>right-click in the editor or the Project tree and choose it from the menu, or</li>
+      <li>click the JavaWiz button at the top of this window.</li>
+    </ul>
+    Your program then opens here, and you can step through it line by line.
+  </section>
+  <section>
+    <h2>About JavaWiz</h2>
+    JavaWiz is a visual / graphical debugger for Java programs targeted at programming novices.
+    Users can step through their programs line by line and follow the execution in different visualization panels.
+    JavaWiz is developed and maintained by the <a href="https://ssw.jku.at">SSW team @ Johannes Kepler University Linz, Austria</a>, led by <a href="https://ssw.jku.at/General/Staff/Weninger/">Markus Weninger</a>.
+    <p class="contact">Questions, bug reports, or feedback? Write to <a href="mailto:markus.weninger@jku.at">markus.weninger@jku.at</a>.</p>
+  </section>
+  <a class="more" href="https://javawiz.net/">See <strong>javawiz.net</strong> for more information</a>
+</main>
+<footer>
+  <a href="https://javawiz.net/changelog.html">What's new</a>·<a href="https://github.com/SSW-JKU/javawiz">Source code</a>
+  <div>© 2026 JavaWiz – Institute for System Software, Johannes Kepler University Linz</div>
+</footer>
 </body>
 </html>

@@ -52,7 +52,14 @@ export class StackOverlayManager {
     stateIndex: number
   ) {
     let stackOverlay = overlays.select(`.${OVERLAY.STACK}`)
-    if (showValues && vars) {
+    const activeStmt = showValues && vars ? findActiveStatement(ast) : undefined
+    if (vars && activeStmt && vars.length === 0) {
+      // Nothing to show yet, for example at the first statement of a method without parameters.
+      // The statement is still remembered, so that the box moves in from here once a variable exists.
+      stackOverlay.remove()
+      this.previousActiveStmt = activeStmt
+      this.previousStateIndex = stateIndex
+    } else if (vars && activeStmt) {
       if (stackOverlay.empty()) {
         stackOverlay = overlays.append('g').classed(OVERLAY.STACK, true) as any
         stackOverlay.append('rect')
@@ -65,31 +72,25 @@ export class StackOverlayManager {
           .style('width', '100%')
           .style('height', '100%')
       }
-      const activeStmt = findActiveStatement(ast)
+      const { x, y } = getOverlayCoordinates(activeStmt, fullWidthManager)
 
-      if (activeStmt) {
-        const { x, y } = getOverlayCoordinates(activeStmt, fullWidthManager)
-
-        if (this.previousActiveStmt) {
-          const prev = getOverlayCoordinates(this.previousActiveStmt, fullWidthManager)
-          const bendAmount = bend(this.previousActiveStmt, activeStmt, this.previousStateIndex < stateIndex)
-          const tweenFn = (t: number) => `translate(${(1 - t) * prev.x - 4 * t * (1 - t) * bendAmount + t * x}, ${(1 - t) * prev.y + t * y})`
-          stackOverlay.transition()
-            .duration(bendAmount > 0 ? (2 * OVERLAY.MOVE_TIME) : OVERLAY.MOVE_TIME)
-            .attrTween('transform', () => tweenFn)
-        } else {
-          stackOverlay.transition()
-            .duration(OVERLAY.MOVE_TIME)
-            .attr('transform', `translate(${x}, ${y})`)
-        }
-
-        joinVars(stackOverlay, vars)
-
-        this.previousActiveStmt = activeStmt
-        this.previousStateIndex = stateIndex
+      if (this.previousActiveStmt) {
+        const prev = getOverlayCoordinates(this.previousActiveStmt, fullWidthManager)
+        const bendAmount = bend(this.previousActiveStmt, activeStmt, this.previousStateIndex < stateIndex)
+        const tweenFn = (t: number) => `translate(${(1 - t) * prev.x - 4 * t * (1 - t) * bendAmount + t * x}, ${(1 - t) * prev.y + t * y})`
+        stackOverlay.transition()
+          .duration(bendAmount > 0 ? (2 * OVERLAY.MOVE_TIME) : OVERLAY.MOVE_TIME)
+          .attrTween('transform', () => tweenFn)
       } else {
-        stackOverlay.remove()
+        stackOverlay.transition()
+          .duration(OVERLAY.MOVE_TIME)
+          .attr('transform', `translate(${x}, ${y})`)
       }
+
+      joinVars(stackOverlay, vars)
+
+      this.previousActiveStmt = activeStmt
+      this.previousStateIndex = stateIndex
     } else {
       stackOverlay.remove()
     }

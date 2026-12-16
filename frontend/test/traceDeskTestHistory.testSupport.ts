@@ -146,3 +146,34 @@ export async function runDeskTestStaticSameNameAssertions (assert: typeof Strict
   // Line 20 changes A.count from 1 to 2; B.count already holds 2.
   assert.equal(currentStaticValue(lines[1], column)?.primitive, '2')
 }
+
+/**
+ * The Tabular View shows one method header per frame of the current stack, innermost first, although the stack lists `main` first.
+ * Each header stands for the call of its own frame: its stack depth (main is 0) and the state in which it was entered.
+ */
+export async function runDeskTestMethodCallAssertions (assert: typeof StrictAssert): Promise<void> {
+  const { calculateDeskTestLine } = await import('@/components/TheDeskTest/line')
+  const { createHoverMethodCall } = await import('@/hover/hoverinfo-builder')
+  const frame = (method: string, line: number, entryStateIndex: number): StackFrame =>
+    ({ ...stackFrame(line), method, displaySignature: `${method}()`, entryStateIndex } as StackFrame)
+  // main calls sum(2) in state 1, which calls sum(1) in state 3, which calls sum(0) in state 5.
+  const stack = [frame('main', 11, 0), frame('sum', 6, 1), frame('sum', 6, 3), frame('sum', 3, 5)]
+  const line = calculateDeskTestLine(undefined, {
+    kind: 'ProcessedTraceState',
+    localUri: 'Example.java',
+    line: 3,
+    stateIndex: 5,
+    heapBeforeExecution: new Map(),
+    stackBeforeExecution: stack,
+    loadedClassesBeforeExecution: [loadedClass],
+    heapAfterExecution: new Map(),
+    stackAfterExecution: stack,
+    loadedClassesAfterExecution: [loadedClass]
+  })
+  assert.deepEqual(line.methods.map(method => method.hoverInfo), [
+    createHoverMethodCall('Example', 'sum', 3, 5),
+    createHoverMethodCall('Example', 'sum', 2, 3),
+    createHoverMethodCall('Example', 'sum', 1, 1),
+    createHoverMethodCall('Example', 'main', 0, 0)
+  ], 'each method header sends the call of its own frame')
+}

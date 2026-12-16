@@ -1,12 +1,14 @@
 import { LoadedClass } from '@/dto/TraceState';
 import sanitizer from '@/helpers/sanitizer';
+import { sourceClassName } from '@/helpers/Common';
 import { FONT_FACE_CLUSTER_TITLE, SUB_HEADER_BG_COLOR } from '../constants';
 import { HeapVizRenderableElement } from './HeapVizElement';
 import { HeapVizVar } from './HeapVizVar';
 import { shouldShowClassStatics } from '../DataStructureVisibility'
 import type { MemoryViewRenderContext } from '../MemoryViewRenderContext'
 import { CLASS_BYTES } from '../MemorySize'
-import { staticFieldNodeAndPort } from '@/identifiers/trace-identifiers'
+import { injectedTitleAttributes, loadedClassIdentifier, staticFieldNodeAndPort, SVG_CELL_SUFFIXES, svgCellIdentifier } from '@/identifiers/trace-identifiers'
+import type { HoverInfo } from '@/hover/types'
 
 export class HeapVizLoadedClass extends HeapVizRenderableElement<LoadedClass> {
   class: string;
@@ -14,7 +16,11 @@ export class HeapVizLoadedClass extends HeapVizRenderableElement<LoadedClass> {
   readonly isHeapTraversalStop: boolean;
   readonly isJavaDataStructure: boolean;
   readonly hasCollectedFields: boolean;
-  override get bgColor (): string { return SUB_HEADER_BG_COLOR }
+  override get bgColor (): string {
+    /** Matches the class shown by the statics header. */
+    const matches = (info: HoverInfo) => info.kind === 'Class' && info.class === this.class
+    return this.renderContext.hoverBackground(matches, SUB_HEADER_BG_COLOR, true)
+  }
 
   constructor (model: LoadedClass, renderContext: MemoryViewRenderContext) {
     super(model, renderContext);
@@ -35,7 +41,8 @@ export class HeapVizLoadedClass extends HeapVizRenderableElement<LoadedClass> {
     let dotString = '';
 
     if (this.staticFields.length > 0) {
-      dotString += `<tr><td bgcolor="${this.bgColor}" colspan="5"><font face="${FONT_FACE_CLUSTER_TITLE}"><b>${sanitizer.escapeHtml(this.class)} </b></font></td></tr>`;
+      const title = injectedTitleAttributes({ id: svgCellIdentifier(loadedClassIdentifier(this), SVG_CELL_SUFFIXES.header) })
+      dotString += `<tr><td bgcolor="${this.bgColor}" colspan="5" title="${title}"><font face="${FONT_FACE_CLUSTER_TITLE}"><b>${sanitizer.escapeHtml(sourceClassName(this.class))} </b></font></td></tr>`;
 
       for (const staticVar of this.staticFields) {
         dotString += staticVar.render();

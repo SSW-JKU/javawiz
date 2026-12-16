@@ -1,15 +1,15 @@
-import { InputBufferInfo, ProcessedTraceState, StackFrame, MarbleDiagramDataCollection, TraceState } from '@/dto/TraceState'
+import { InputBufferInfo, ProcessedTraceState, StackFrame, MarbleDiagramDataCollection } from '@/dto/TraceState'
 import { ConsoleLine } from '@Shared/Protocol'
 import { DeskTestLine } from '@/components/TheDeskTest/types'
 import { OverlayVar } from '@/components/TheFlowChart/types'
 
 type TraceData = {
   consoleLines: ConsoleLine[],
-  processedTraceState: ProcessedTraceState | undefined,
+  /** What changed since the state shown before; at the first state, everything counts as new. */
+  processedTraceState: ProcessedTraceState,
   stateIndex: number,
   inputBufferInfo: InputBufferInfo,
   deskTestLines: DeskTestLine[],
-  firstTraceState: TraceState,
   flowChartOverlayLocals: OverlayVar[],
   flowChartOverlayStatics: OverlayVar[],
   stackFrames: StackFrame[],

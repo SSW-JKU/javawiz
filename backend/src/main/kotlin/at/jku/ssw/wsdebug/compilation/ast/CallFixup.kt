@@ -14,8 +14,29 @@ class CallFixup {
     private val calls = mutableListOf<Pair<MethodCallExpr, Symbol.MethodSymbol>>()
     private val methodsByName = mutableMapOf<String, MutableSet<Pair<UUID, Symbol.MethodSymbol>>>() // index for efficiency
 
+    /**
+     * Remembers [method] so that calls with the same name can later be matched to it, and returns the ID
+     * that the generated syntax tree uses for this method.
+     *
+     * Matching needs the method's symbol ([JCTree.JCMethodDecl.sym]): javac's record of the method, with its
+     * parameter types and the class it belongs to ([com.sun.tools.javac.code.Symbol.owner]). javac creates
+     * symbols in two passes. It first registers every class of every file, then creates the symbols of the
+     * fields and methods of each registered class. If a file declares a class that another file in the same
+     * package already declares, javac reports "duplicate class", does not register the second class, and
+     * never creates symbols for its methods, so their `sym` stays `null`. Ordinary errors inside a class,
+     * such as a wrong type, are found after the symbols exist and do not cause this.
+     *
+     * Example: `Helper.java` and `Helper2.java` both contain `class Helper { static int f() { ... } }`.
+     * The `f` of `Helper2.java` has no symbol. A call `Helper.f()` would compare against its `owner` and fail.
+     *
+     * Methods without a symbol are therefore not registered. Their file is left out of the program anyway,
+     * because [at.jku.ssw.wsdebug.compilation.modifyAndComputeParseInfos] stops at the first missing symbol.
+     * The compile request refuses duplicate classes before it gets here, so this check is a safety net for
+     * other, unknown cases in which javac leaves a symbol empty.
+     */
     fun registerMethodOrConstructor(method: JCTree.JCMethodDecl): UUID {
         val uuid = UUID.randomUUID()
+        if (method.sym == null) return uuid
         val name = method.name.toString()
         methodsByName.putIfAbsent(name, mutableSetOf())
         methodsByName[method.name.toString()]!! += Pair(uuid, method.sym)

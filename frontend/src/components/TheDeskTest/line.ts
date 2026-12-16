@@ -1,7 +1,7 @@
-import { StackFrame, HeapItem, LocalVar, StaticVar, LocalCondition, ProcessedTraceState, HeapArrayElementVar, HeapString } from '@/dto/TraceState'
+import { StackFrame, HeapById, LocalVar, StaticVar, LocalCondition, ProcessedTraceState, HeapArrayElementVar, HeapString, Val } from '@/dto/TraceState'
 import { DeskTestLineMethod, DeskTestVal, DeskTestConditionVal, DeskTestMethod, DeskTestStatic, DeskTestVar, DeskTestCondition, DeskTestLine } from './types'
 import { HoverInfo } from '@/hover/types'
-import { createHoverCondition, createHoverHeapObject, createHoverLine, createHoverLocal, createHoverMethod, createHoverStatic } from '@/hover/hoverinfo-builder'
+import { createHoverCondition, createHoverLine, createHoverLocal, createHoverStatic, methodCallOfFrame } from '@/hover/hoverinfo-builder'
 import { staticFieldIdentifier } from '@/identifiers/trace-identifiers'
 
 /**
@@ -24,7 +24,7 @@ export function calculateDeskTestLine (
   previous: DeskTestLine | undefined,
   state: ProcessedTraceState
 ): DeskTestLine {
-  function toDeskTestLineMethod (frame: StackFrame, heap: HeapItem[]): DeskTestLineMethod {
+  function toDeskTestLineMethod (frame: StackFrame, heap: HeapById): DeskTestLineMethod {
     const vars = new Map<string, DeskTestVal>()
     frame.localVariables
       .filter(v => v.changed)
@@ -52,17 +52,18 @@ export function calculateDeskTestLine (
       conditions
     }
   }
-  function toDeskTestVal (heap: HeapItem[], variable: LocalVar | StaticVar): DeskTestVal {
+  function toDeskTestVal (heap: HeapById, variable: LocalVar | StaticVar): DeskTestVal {
     return getDeskTestValue(heap, variable)
   }
 
-  function toDeskTestMethod (frame: StackFrame): DeskTestMethod {
+  /** The header of one stack frame's columns: it stands for that frame's call. `stackDepth` counts frames from `main` (0). */
+  function toDeskTestMethod (frame: StackFrame, stackDepth: number): DeskTestMethod {
     return {
       displayText: frame.method,
       class: frame.class,
       vars: frame.localVariables.map(v => toDeskTestVar(v, frame)),
       conditions: frame.conditionValues.map(c => toDeskTestCondition(c, frame.class)),
-      hoverInfos: [createHoverMethod(frame.class, frame.method)]
+      hoverInfo: methodCallOfFrame(frame, stackDepth)
     }
   }
 
@@ -75,7 +76,7 @@ export function calculateDeskTestLine (
       name: field.name,
       class: field.class,
       type: field.type,
-      hoverInfos: [createHoverStatic(field.class, field.name, reference)]
+      hoverInfo: createHoverStatic(field.class, field.name, reference)
     }
   }
 
@@ -89,7 +90,7 @@ export function calculateDeskTestLine (
       name: variable.name,
       method: frame.method,
       type: variable.type,
-      hoverInfos: [createHoverLocal(variable.class, frame.method, variable.name, reference)]
+      hoverInfo: createHoverLocal(variable.class, frame.method, variable.name, reference)
     }
   }
 
@@ -98,15 +99,17 @@ export function calculateDeskTestLine (
       expression: condition.expression,
       id: condition.id,
       class: clazz,
-      hoverInfos: [createHoverCondition(clazz, condition.expression)]
+      hoverInfo: createHoverCondition(clazz, condition.expression)
     }
   }
 
   const methods: DeskTestMethod[] = []
 
-  state.stackAfterExecution.forEach(frame => {
-    methods.push(toDeskTestMethod(frame))
-  })
+  // One header per frame, the current (innermost) frame first. A frame's index in the stack is its depth (main is 0).
+  const stack = state.stackAfterExecution
+  for (let depth = stack.length - 1; depth >= 0; depth--) {
+    methods.push(toDeskTestMethod(stack[depth], depth))
+  }
 
   const statics = [...(previous?.statics ?? [])]
   state.loadedClassesAfterExecution.filter(c => !c.isHeapTraversalStop).flatMap(c => c.staticFields)
@@ -117,12 +120,13 @@ export function calculateDeskTestLine (
     })
 
   const currentMethods: DeskTestLineMethod[] = []
-  state.stackAfterExecution.forEach(frame => {
-    // when a recursive call happens, only the top stack frame for this method is displayed
+  // From the current frame down to `main`: when a recursive call happens, only the top stack frame for this method is displayed
+  for (let depth = stack.length - 1; depth >= 0; depth--) {
+    const frame = stack[depth]
     if (!currentMethods.some(m => m.name === frame.method && m.class === frame.class)) {
       currentMethods.push(toDeskTestLineMethod(frame, state.heapAfterExecution))
     }
-  })
+  }
 
   const currentStatics = new Map<string, DeskTestVal>()
   state.loadedClassesAfterExecution
@@ -159,46 +163,37 @@ export function calculateDeskTestLine (
     currentVars,
     currentConditions,
     currentStatics,
-    hoverInfos: getHoverInfos(state)
+    hoverInfo: createHoverLine(state.line, state.localUri, state.stateIndex),
+    changedHoverInfo: changedHoverInfo(state)
   }
 }
 
-function getHoverInfos (state: ProcessedTraceState): HoverInfo[] { // only highlight at most one column per line
-  const hoverInfos: HoverInfo[] = []
-  const frame = state.stackAfterExecution[0]
-  // add line as HoverInfo
-  hoverInfos.push(createHoverLine(state.line, state.localUri))
+/**
+ * The column a row highlights in the Tabular View while it is hovered, so at most one column per row:
+ * the first evaluated condition of the innermost method, else its first changed local, else the first changed static.
+ */
+function changedHoverInfo (state: ProcessedTraceState): HoverInfo | undefined {
+  const frame = state.stackAfterExecution.at(-1)!
+  const condition = frame.conditionValues.find(condition => condition.evaluated)
+  if (condition)
+    return createHoverCondition(frame.class, condition.expression)
 
-  for (const condition of frame.conditionValues) {
-    if (!condition.evaluated) continue
-    hoverInfos.push(createHoverCondition(frame.class, condition.expression))
-    return hoverInfos
-  }
+  const localVariable = frame.localVariables.find(localVariable => localVariable.changed)
+  if (localVariable)
+    return createHoverLocal(frame.class, frame.method, localVariable.name, referenceOf(localVariable.value))
 
-  for (const localVariable of frame.localVariables) {
-    if (!localVariable.changed) continue
-    let reference = -1
-    if (localVariable.value.kind === 'ReferenceVal') {
-      reference = localVariable.value.reference
-      hoverInfos.push(createHoverHeapObject(reference))
-    }
-    hoverInfos.push(createHoverLocal(frame.class, frame.method, localVariable.name, reference))
-    return hoverInfos
-  }
   for (const clazz of state.loadedClassesAfterExecution) {
     if (clazz.isHeapTraversalStop) continue
-    for (const staticField of clazz.staticFields) {
-      if (!staticField.changed) continue
-      let reference = -1
-      if (staticField.value.kind === 'ReferenceVal') {
-        reference = staticField.value.reference
-        hoverInfos.push(createHoverHeapObject(reference))
-      }
-      hoverInfos.push(createHoverStatic(clazz.class, staticField.name, reference))
-      return hoverInfos
-    }
+    const staticField = clazz.staticFields.find(staticField => staticField.changed)
+    if (staticField)
+      return createHoverStatic(clazz.class, staticField.name, referenceOf(staticField.value))
   }
-  return hoverInfos
+  return undefined
+}
+
+/** The referenced heap item id, or -1 for `null` and primitives. */
+function referenceOf (value: Val): number {
+  return value.kind === 'ReferenceVal' ? value.reference : -1
 }
 
 /**
@@ -206,7 +201,7 @@ function getHoverInfos (state: ProcessedTraceState): HoverInfo[] { // only highl
  * @param {array} heap
  * @param {LocalVar | StaticVar} variable
  */
-export function getDeskTestValue (heap: HeapItem[], variable: LocalVar | StaticVar): DeskTestVal {
+export function getDeskTestValue (heap: HeapById, variable: LocalVar | StaticVar): DeskTestVal {
   const repValue: DeskTestVal = {}
   switch (variable.value.kind) {
     case 'PrimitiveVal': {
@@ -220,7 +215,7 @@ export function getDeskTestValue (heap: HeapItem[], variable: LocalVar | StaticV
     }
     case 'ReferenceVal': {
       const reference = variable.value.reference
-      const obj = heap.find(obj => obj.id === reference)
+      const obj = heap.get(reference)
       if (obj) {
         switch (obj.kind) {
           case 'HeapArray':
@@ -231,7 +226,7 @@ export function getDeskTestValue (heap: HeapItem[], variable: LocalVar | StaticV
                 const value = element.value
                 switch (value.kind) {
                   case 'ReferenceVal': {
-                    const object = heap.find(obj => obj.id === value.reference) as HeapString | undefined
+                    const object = heap.get(value.reference) as HeapString | undefined
                     return object
                       ? {
                         string: object.string,

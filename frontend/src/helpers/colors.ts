@@ -30,14 +30,16 @@ export const colors = {
   /** Background of teaching annotations and value overlays. */
   annotationFill: '#fff9e6',
 
-  /** Accent for objects: arrows and outlines in the List View, the Tree View, and the Sequence Diagram View. */
-  objectAccent: '#eda167',
-  /** Background of a hovered object. */
-  objectHover: '#ffe9d8',
-  /** Accent for references: arrows in the Sequence Diagram View. */
-  referenceAccent: '#a1c79d',
-  /** Background of an object that a hovered reference points to. */
-  referencedObjectHover: '#e3eee2',
+  /** Background of a hovered cell or header. Hovered headers switch to dark text on it. */
+  hoveredBackground: '#fdd9b5',
+  /** Background of a normally white cell related to the hovered element. */
+  highlightBackground: '#e3eee2',
+  /** Background of an already colored header related to the hovered element. */
+  highlightHeaderBackground: '#4e8149',
+  /** Arrow of a hovered element and its markers, for example the reference arrow of a hovered variable. */
+  hoveredEdge: '#eda167',
+  /** Arrow that is only highlighted and its markers, for example an arrow pointing to a hovered object. */
+  highlightEdge: '#6a9f65',
 
   /** Shadow and border of popups such as tooltips and dropdowns. */
   popupShadow: 'rgba(0, 0, 0, 0.75)',

@@ -1,0 +1,50 @@
+// Where JavaWiz keeps diagnostic information and how the report popup sends it to Discord.
+// Render with: dot -Tsvg docs/diagrams/diagnostics-and-bug-reports.dot -o docs/diagrams/diagnostics-and-bug-reports.svg
+digraph diagnostics_and_bug_reports {
+    graph [bgcolor="#F7F9FC" color="#CBD5E1" fontcolor="#1F2937" fontname="Arial" fontsize=18
+        label="JavaWiz diagnostics — who writes what, and what a bug report sends"
+        labelloc=t labeljust=l margin=0.18 nodesep=0.35 rankdir=LR ranksep=0.9
+        splines=spline compound=true newrank=true]
+    node [fontname="Arial" fontsize=10 margin="0.08,0.04" shape=box style="rounded,filled" fillcolor="#FFFFFF" color="#6B9DC8"]
+    edge [color="#64748B" fontcolor="#334155" fontname="Arial" fontsize=9 penwidth=1.15 arrowsize=0.68]
+
+    subgraph cluster_writers {
+        label="1  WRITERS — running components"
+        color="#9CC2E5" fontcolor="#1E4E79" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#EEF6FF"
+        backend [label=<<B>Backend</B><BR/><FONT POINT-SIZE="9">WebSocketMain.kt tees stdout/stderr;<BR/>BackendLogFiles remembers where this run starts</FONT>>]
+        intellij [label=<<B>IntelliJ plugin</B><BR/><FONT POINT-SIZE="9">LoggerProjectService, one session per project</FONT>>]
+        vscode [label=<<B>VS Code extension</B><BR/><FONT POINT-SIZE="9">Log.ts, one session per window</FONT>>]
+        frontend [label=<<B>Frontend</B><BR/><FONT POINT-SIZE="9">consoleCapture.ts records console messages<BR/>and uncaught errors since page load</FONT>>]
+    }
+
+    subgraph cluster_storage {
+        label="2  STORAGE — ~/.javawiz (one file per day, appended, never deleted)"
+        color="#C99A2E" fontcolor="#7A5A12" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#FFF8E6"
+        backendLogs [shape=note fillcolor="#FFF0C2" color="#C99A2E" label=<<B>backend_stdout_&lt;yyyyMMdd&gt;.log</B><BR/><B>backend_stderr_&lt;yyyyMMdd&gt;.log</B><BR/><FONT POINT-SIZE="9">Java report (no environment variables), incoming messages<BR/>cut to 1000 characters (source code, console input), timings</FONT>>]
+        intellijLog [shape=note fillcolor="#FFF0C2" color="#C99A2E" label=<<B>intellij-plugin_&lt;yyyyMMdd&gt;.log</B><BR/><FONT POINT-SIZE="9">session header, then [SOURCE] [project] lines;<BR/>includes frames sent to the frontend</FONT>>]
+        vscodeLog [shape=note fillcolor="#FFF0C2" color="#C99A2E" label=<<B>vscode-extension_&lt;yyyyMMdd&gt;.log</B><BR/><FONT POINT-SIZE="9">session header, then [level] [workspace] lines:<BR/>backend start/exit, panel open/close, errors</FONT>>]
+        memory [shape=note fillcolor="#F1F5F9" color="#94A3B8" label=<<B>In memory only</B><BR/><FONT POINT-SIZE="9">frontend console text (newest 1 MB)</FONT>>]
+    }
+
+    subgraph cluster_report {
+        label="3  REPORT — collected when the popup opens"
+        color="#8FBF8F" fontcolor="#245C24" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#EEF8EE"
+        popup [label=<<B>Report popup</B><BR/><FONT POINT-SIZE="9">TheReportOverlay.vue: checkbox, size, and preview per item;<BR/>bug reports check everything available by default</FONT>>]
+        sources [label=<<B>Source code</B><BR/><FONT POINT-SIZE="9">compiled sources of the running session,<BR/>otherwise editor (web) or IDE files</FONT>>]
+        screenshot [label=<<B>Screenshot</B><BR/><FONT POINT-SIZE="9">html-to-image of the page,<BR/>report dialog left out</FONT>>]
+        discord [fillcolor="#D9F2D9" color="#5A9A5A" label=<<B>Discord webhook</B><BR/><FONT POINT-SIZE="9">one multipart message: text + checked files,<BR/>at most 10 files and 10 MB</FONT>>]
+    }
+
+    backend -> backendLogs
+    intellij -> intellijLog
+    vscode -> vscodeLog
+    frontend -> memory
+
+    backendLogs -> popup [label="DIAGNOSTICS request over the\nbackend WebSocket (current run,\nfirst 256 KB + last 1.5 MB)"]
+    intellijLog -> popup [label="getDiagnostics message\n(current session, IDE + version)"]
+    vscodeLog -> popup [label="getDiagnostics message\n(current session, IDE + version)"]
+    memory -> popup [label="getConsoleText()"]
+    sources -> popup
+    screenshot -> popup
+    popup -> discord [label="Submit Report"]
+}

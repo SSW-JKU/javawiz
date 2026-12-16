@@ -7,7 +7,7 @@ import at.jku.ssw.wsdebug.compilation.instrumentation.VariableTarget
 fun newArrayAccessTracer(parseInfos: List<ParseInfo>) = ArrayAccessTracer(
     buildMap {
         parseInfos.forEach { info ->
-            info.arrayAccesses.forEach { access ->
+            info.sourceInfo.arrayAccesses.forEach { access ->
                 put(Pair(info.localUri, access.id), access)
             }
         }

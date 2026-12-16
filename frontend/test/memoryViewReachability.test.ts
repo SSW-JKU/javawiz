@@ -27,9 +27,11 @@ function memoryViewStoreMocks (): Plugin {
 }
 
 for (const [name, assertion] of [
+  ['Memory View heap snapshots resolve object IDs and preserve their own order', 'runHeapSnapshotLookupAssertions'],
   ['detailed String fields keep their backing arrays reachable', 'runMemoryViewReachabilityAssertions'],
   ['entry parameter defaults preserve identity and user choices', 'runEntryParameterStateAssertions'],
-  ['entry parameter collapse controls heap reachability and DOT edges', 'runEntryParameterReachabilityAssertions']
+  ['entry parameter collapse controls heap reachability and DOT edges', 'runEntryParameterReachabilityAssertions'],
+  ['collapsed arrays and objects draw edges only from shown rows', 'runCollapsedHeapItemEdgeAssertions']
 ]) {
   test(name, async () => {
     const vite = await createTestServer({

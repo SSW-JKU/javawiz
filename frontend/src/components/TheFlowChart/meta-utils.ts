@@ -4,7 +4,7 @@ import { AstElement, Block, SwitchEntry } from '@/dto/AbstractSyntaxTree'
 
 /**
  * Opens collapsed elements that need to be expanded
- * @param stackFrameMethods locations within the current stack
+ * @param stackFrameMethods locations within the current stack, `main` first
  * @param ast AST
  * @param collapsed set of collapsed elements
  * @returns set of temporary collapsed elements
@@ -14,7 +14,7 @@ export function openCollapsedUntilHighlight (
   ast: HierarchyNode<AstElement>,
   collapsed: Set<string>) {
   const result = new Set([...collapsed])
-  const activeLine = stackFrameMethods[0].line
+  const activeLine = stackFrameMethods.at(-1)!.line
   const activeNode = ast.descendants().find(node => hasActiveLine(activeLine, node, stackFrameMethods))
   if (!activeNode) {
     return result // typically happens when we are at the end of the program
@@ -45,7 +45,7 @@ export function addCatchClausesToCollapsed (ast: HierarchyNode<AstElement>, coll
  * Check if element is active
  * @param activeLine active line of code
  * @param node target element
- * @param stackFrameLocations method names of call stack
+ * @param stackFrameLocations method names of call stack, `main` first
  * @returns true if element is active (an active children doesnt count) A method is considered active if we are in its last line
  */
 export function hasActiveLine (activeLine: number, node: d3.HierarchyNode<AstElement>, stackFrameLocations: CallSite[]): boolean {
@@ -56,9 +56,10 @@ export function hasActiveLine (activeLine: number, node: d3.HierarchyNode<AstEle
       const data = ancestors[i].data
       if (data.kind !== 'Method') continue
       j++
+      // The j-th method around the node, counted outward, was called from the frame j below the current one.
       if (i < ancestors.length - 1 &&
         j < stackFrameLocations.length &&
-        (stackFrameLocations[j].line < ancestors[i + 1].data.begin || ancestors[i + 1].data.end < stackFrameLocations[j].line)) {
+        (stackFrameLocations.at(-1 - j)!.line < ancestors[i + 1].data.begin || ancestors[i + 1].data.end < stackFrameLocations.at(-1 - j)!.line)) {
         if (ancestors[i + 1].data.end) {
           return false // wrong call site (identified only by line number rather than code point as an approximation)
         }

@@ -1,5 +1,5 @@
 import _ from 'lodash'
-import { shortTypeName } from './Common'
+import { shortTypeName, sourceClassName } from './Common'
 import {
   LoadedClass,
   LocalVar,
@@ -133,9 +133,9 @@ function sanitizeTraceState (traceState: TraceState): void {
   // add class + method to localvars and class to static fields
   traceState.stack.forEach((stackFrame: StackFrame) => {
     if (stackFrame.method.includes('<init>')) {
-      stackFrame.displayText = `Constructor of ${stackFrame.class}`
+      stackFrame.displayText = `Constructor of ${sourceClassName(stackFrame.class)}`
     } else if (stackFrame.method.includes('<clinit>')) {
-      stackFrame.displayText = `Static constructor of ${stackFrame.class}`
+      stackFrame.displayText = `Static constructor of ${sourceClassName(stackFrame.class)}`
     } else {
       const methodNameWithParentheses = addParenthesesToMethodName(stackFrame.method, stackFrame.signature)
       stackFrame.displayText = `${shortTypeName(stackFrame.class)}.${methodNameWithParentheses}`

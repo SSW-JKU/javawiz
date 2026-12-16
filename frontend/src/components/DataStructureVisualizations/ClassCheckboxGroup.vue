@@ -7,18 +7,21 @@
       v-else
       :key="compiledClass"
       :for="`${idPrefix}-${index}`"
-      :title="compiledClass">
+      :title="sourceClassName(compiledClass)">
       <input
         :id="`${idPrefix}-${index}`"
         type="checkbox"
         :checked="modelValue.includes(compiledClass)"
         @change="updateSelection(compiledClass, $event)">
-      <span>{{ compiledClass }}</span>
+      <span>{{ sourceClassName(compiledClass) }}</span>
     </label>
   </fieldset>
 </template>
 
 <script setup lang="ts">
+// Shows nested classes as in the source code; the selection itself keeps the JVM name.
+import { sourceClassName } from '@/helpers/Common'
+
 const props = defineProps<{
   classes: readonly string[]
   idPrefix: string

@@ -31,7 +31,7 @@
                   class
                 </td>
                 <td class="overlay-cell">
-                  {{ variable.class }}
+                  {{ sourceClassName(variable.class) }}
                 </td>
               </tr>
               <tr>
@@ -39,7 +39,7 @@
                   type
                 </td>
                 <td class="overlay-cell">
-                  {{ variable.type }}
+                  {{ sourceClassName(variable.type) }}
                 </td>
               </tr>
               <tr>
@@ -56,7 +56,7 @@
       </div>
     </div>
     <div v-if="value.reference">
-      {{ variable.type }}
+      {{ sourceClassName(variable.type) }}
     </div>
     <div v-if="value.string" class="string-cell truncated">
       "{{ value.string }}"
@@ -102,7 +102,7 @@
 
 <script setup lang="ts">
 import { DeskTestStatic, DeskTestVal, DeskTestVar } from '@/components/TheDeskTest/types'
-import { shortTypeName } from '@/helpers/Common'
+import { shortTypeName, sourceClassName } from '@/helpers/Common'
 
 const { variable, value }= defineProps<{variable: DeskTestVar | DeskTestStatic, value: DeskTestVal}>()
 </script>

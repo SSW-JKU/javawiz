@@ -1,20 +1,28 @@
 import { HeapArrayElementVar } from '@/dto/TraceState';
-import { NULL_VAL, OBJECT_BG_HOVER, REFERENCED_OBJECT_BG_HOVER, WHITE } from '../constants';
+import { NULL_VAL, WHITE } from '../constants';
 import { HeapVizElement } from './HeapVizElement';
 import { HeapVizVal } from './HeapVizVal';
 import { HeapVizReferenceVal } from './HeapVizReferenceVal';
 import type { MemoryViewRenderContext } from '../MemoryViewRenderContext'
 import { variableIdentifier, type GraphvizNodeAndPort, heapArrayElementNodeAndPort, heapItemIdentifier } from '@/identifiers/trace-identifiers'
+import type { HoverInfo } from '@/hover/types'
 import { type EdgeStyle, referenceEdgeStyle, renderReferenceEdge } from '../ReferenceEdge'
 
 export class HeapVizHeapArrayElementVar extends HeapVizElement<HeapArrayElementVar> {
   public override get bgColor (): string {
-    if (this.renderContext.hoverInfos().some(item => item.kind === 'ArrayCell' && item.objId === this.arrayId && item.index === this.index))
-      return OBJECT_BG_HOVER
-    if (this.renderContext.hoverInfos().some(item => item.kind === 'HeapObject' && item.objId === this.arrayId))
-      return REFERENCED_OBJECT_BG_HOVER
-    return WHITE
+    return this.cellBackground(WHITE)
   }
+
+  /** Gives every cell of this element the same hover color while preserving its default fill. */
+  public cellBackground (normal: string): string {
+    return this.renderContext.hoverBackground(info => this.isNamedBy(info), normal, false)
+  }
+
+  /** True when `info` names this array element. */
+  private isNamedBy (info: HoverInfo): boolean {
+    return info.kind === 'ArrayCell' && info.objId === this.arrayId && info.index === this.index
+  }
+
   arrayId: any;
   index: number;
   private identifierValue: string
@@ -56,13 +64,17 @@ export class HeapVizHeapArrayElementVar extends HeapVizElement<HeapArrayElementV
 
   }
 
-  /** The reference arrow is highlighted when both this cell and the object it references are hovered. */
+  /**
+   * The reference arrow belongs to this cell. It is colored only when the object it references is highlighted:
+   * hovered when the cell is hovered, highlighted when the cell is highlighted, for any reason. A hovered cell whose
+   * object the hover settings leave uncolored therefore keeps a normal arrow.
+   */
   private get edgeStyle (): EdgeStyle {
-    const hoverInfos = this.renderContext.hoverInfos()
     const reference = (this.value as HeapVizReferenceVal).reference
-    const highlighted = hoverInfos.some(item => item.kind === 'ArrayCell' && item.objId === this.arrayId && item.index === this.index) &&
-      hoverInfos.some(item => item.kind === 'HeapObject' && item.objId === reference)
-    return referenceEdgeStyle(highlighted, this.model.changed)
+    const targetHighlighted = this.renderContext.isHighlighted(info => info.kind === 'HeapObject' && info.objId === reference)
+    const hovered = targetHighlighted && this.renderContext.isHovered(info => this.isNamedBy(info))
+    const highlighted = targetHighlighted && this.renderContext.isHighlighted(info => this.isNamedBy(info))
+    return referenceEdgeStyle(hovered, highlighted, this.model.changed)
   }
 
   public getTotalBytes (): number {

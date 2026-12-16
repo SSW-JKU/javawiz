@@ -12,6 +12,7 @@ import historyIcon from '../assets/icons/hiding/history.svg'
 import marbleDiagramIcon from '../assets/icons/hiding/marblediagram.svg'
 import TheCodeEditor from '@/components/TheCodeEditor.vue'
 import TheConsole from '@/components/TheConsole.vue'
+import { readLocalStorage, writeLocalStorage } from '@/helpers/localStorage'
 
 const TheFlowChart = defineAsyncComponent(() => import('@/components/TheFlowChart/TheFlowChart.vue'))
 const TheHeapVisualization = defineAsyncComponent(() => import('@/components/TheHeapVisualization/TheHeapVisualization.vue'))
@@ -29,13 +30,6 @@ const TheHistoryView = defineAsyncComponent(() => import('@/components/TheHistor
 // built-in = fixed shown in JavaWiz (for example code editor in web mode)
 export type UserLayoutPlacement = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 export type LayoutPlacement = UserLayoutPlacement | 'hidden' | 'built-in'
-
-export type LayoutState = {
-  'top-left': number;
-  'top-right': number;
-  'bottom-left': number;
-  'bottom-right': number;
-}
 
 export type VisualizationDescription = {
   id: number,
@@ -58,6 +52,9 @@ export const LAYOUT_THREE_LEFTSINGLE = 4
 export const LAYOUT_FOUR = 5
 
 export const DEFAULT_LAYOUT = LAYOUT_TWO_VERTICALSPLIT
+
+const LAYOUTS = [LAYOUT_ONE, LAYOUT_TWO_VERTICALSPLIT, LAYOUT_TWO_HORIZONTALSPLIT, LAYOUT_THREE_RIGHTSINGLE, LAYOUT_THREE_LEFTSINGLE, LAYOUT_FOUR]
+const USER_LAYOUT_PLACEMENTS: UserLayoutPlacement[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 
 const LOCALSTORAGE_LAYOUT = 'layout'
 // "shownPanes" and "chosenPanelsToPanes" were used in the past, do not reuse these names as localStorage property name
@@ -209,28 +206,25 @@ export const useVisualizationStore = defineStore('visualization', {
       visualizationsById[x.id] = x
     })
 
-    // load selected layout stored in local storage if available
-    let currentLayout = DEFAULT_LAYOUT
-    const lsLayoutString = localStorage.getItem(LOCALSTORAGE_LAYOUT)
-    if (lsLayoutString) {
-      currentLayout = +lsLayoutString
-    }
+    // load selected layout stored in local storage if it is a known layout
+    const savedLayout = readLocalStorage(LOCALSTORAGE_LAYOUT)
+    const currentLayout = savedLayout && LAYOUTS.includes(+savedLayout) ? +savedLayout : DEFAULT_LAYOUT
 
-    // load chosen panes stored in local storage if available
-    const lsVizByPlacement = localStorage.getItem(LOCALSTORAGE_VIZ_IDS_BY_PLACEMENT)
-    if (lsVizByPlacement) {
-      const vizByPlacement: LayoutState = JSON.parse(lsVizByPlacement)
-
+    // load chosen panes stored in local storage if they can be read
+    const vizByPlacement = parseSavedPlacements(readLocalStorage(LOCALSTORAGE_VIZ_IDS_BY_PLACEMENT))
+    if (vizByPlacement) {
       // reset default values
       visualizations
         .filter((x: VisualizationDescription) => x.currentlyShownAt !== 'built-in')
         .forEach((viz: VisualizationDescription) => viz.currentlyShownAt = 'hidden')
 
-      // apply layout from local storage
-      for (const [position, paneId] of Object.entries(vizByPlacement)) {
-        const viz = visualizationsById[paneId]
+      // apply layout from local storage; only the four pane positions are places to show a view
+      for (const position of USER_LAYOUT_PLACEMENTS) {
+        // Only numbers are view ids; a text such as 'constructor' would find an inherited property of the object.
+        const id = vizByPlacement[position]
+        const viz = typeof id === 'number' ? visualizationsById[id] : undefined
         if (viz) {
-          viz.currentlyShownAt = position as LayoutPlacement
+          viz.currentlyShownAt = position
         }
       }
     }
@@ -441,16 +435,34 @@ export const useVisualizationStore = defineStore('visualization', {
       // ... then show on new panel
       this.visualizationsById[typeof viz === 'number' ? viz : viz.id]!.currentlyShownAt = showAt
 
-      localStorage.setItem(LOCALSTORAGE_VIZ_IDS_BY_PLACEMENT, JSON.stringify(this.visualizationIdsByPlacement))
+      writeLocalStorage(LOCALSTORAGE_VIZ_IDS_BY_PLACEMENT, JSON.stringify(this.visualizationIdsByPlacement))
     },
     hide (viz: number | VisualizationDescription) {
       this.visualizationsById[typeof viz === 'number' ? viz : viz.id]!.currentlyShownAt = 'hidden'
 
-      localStorage.setItem(LOCALSTORAGE_VIZ_IDS_BY_PLACEMENT, JSON.stringify(this.visualizationIdsByPlacement))
+      writeLocalStorage(LOCALSTORAGE_VIZ_IDS_BY_PLACEMENT, JSON.stringify(this.visualizationIdsByPlacement))
     },
     changeLayout (newLayout: number) {
       this.currentLayout = newLayout
-      localStorage.setItem(LOCALSTORAGE_LAYOUT, JSON.stringify(this.currentLayout))
+      writeLocalStorage(LOCALSTORAGE_LAYOUT, JSON.stringify(this.currentLayout))
     }
   }
 })
+
+/**
+ * The saved pane placements (pane position → view id), or `undefined` when nothing is saved or the text is
+ * not a JSON object, so that the default panes stay. The values are not checked here: values that are not
+ * the number of a view are ignored when the placements are applied.
+ *
+ *   '{"top-left":2,"top-right":3}'   →   { 'top-left': 2, 'top-right': 3 }
+ *   '{'  or  '[3]'                   →   undefined
+ */
+function parseSavedPlacements (text: string | null): Partial<Record<UserLayoutPlacement, unknown>> | undefined {
+  if (!text) return undefined
+  try {
+    const saved: unknown = JSON.parse(text)
+    return typeof saved === 'object' && saved !== null && !Array.isArray(saved) ? saved : undefined
+  } catch {
+    return undefined
+  }
+}

@@ -154,6 +154,12 @@ intellij-plugin/.idea/libraries/
 # Machine-local AI tool state
 intellij-plugin/.idea/copilot.data.migration.*.xml
 
+# Git worktrees that AI agents create for their work, one per branch
+.claude/worktrees/
+
+# Default log file of agent_watchdog.py
+agent_watchdog.log
+
 # Machine-specific remote development targets
 intellij-plugin/.idea/remote-targets.xml
 

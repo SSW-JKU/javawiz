@@ -73,3 +73,14 @@ test('all views share one set of zoom settings', () => {
   assert.equal(ZOOM.followThreshold, 1.05)
   assert.deepEqual(new ViewZoom('#content').behavior.scaleExtent(), [0.1, 10])
 })
+
+// d3-zoom's default animation zooms far out during long pans. When a second movement interrupts it,
+// the view keeps that in-between scale, so the animation must pan without changing the scale.
+test('animated movements pan without zooming out', () => {
+  // The interpolator works on views given as [centerX, centerY, visible width].
+  const interpolate = new ViewZoom('#content').behavior.interpolate()
+  const halfway = interpolate([0, 0, 1000], [24500, 0, 1000])(0.5) as number[]
+  assert.equal(halfway[2], 1000, 'the visible width, and so the scale, stays the same')
+  assert.equal(halfway[0], 12250)
+  assert.equal(halfway[1], 0)
+})

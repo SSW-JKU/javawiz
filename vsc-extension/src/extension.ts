@@ -2,7 +2,7 @@ import * as vscode from 'vscode'
 import { Communication } from './Communication'
 import { Editors } from './Editors'
 import { codeLensProvider, resolveMainMethods } from './Codelens'
-import { watchActiveFileForMainMethod } from './MainMethodContext'
+import { watchActiveFileForMainMethod, watchWorkspaceForMainFiles } from './MainMethodContext'
 import { Backend } from './Backend'
 import { Frontend } from './Frontend'
 import { Webview } from './Webview'
@@ -13,18 +13,29 @@ import * as path from 'path'
 import shared from '../../shared/src/Shared'
 import { JavaRuntimeCompatibilityError } from './JavaRuntime'
 import { hasHiddenPathSegment } from './HiddenPath'
+import { log, logDirectory, logError, startLogSession } from './Log'
 
 export function activate(context: vscode.ExtensionContext): void {
+  Extension.version = context.extension.packageJSON.version
+  startLogSession(
+    logDirectory(),
+    vscode.workspace.name ?? 'no workspace',
+    `${vscode.env.appName} ${vscode.version}, JavaWiz ${Extension.version}`
+  )
   context.subscriptions.push(
     vscode.languages.registerCodeLensProvider({language: 'java'}, codeLensProvider),
-    vscode.commands.registerCommand('javawiz.start', () => Extension.startDebug(context)),
+    // Run from the Explorer or an editor menu, VS Code passes the file's URI as the first argument.
+    // From the CodeLens, the Command Palette, or the shortcut, there is none: start the active editor's file.
+    vscode.commands.registerCommand('javawiz.start', (uri?: unknown) =>
+      Extension.startDebug(context, uri instanceof vscode.Uri ? uri : undefined)),
     vscode.commands.registerCommand('javawiz.enableJavaFeatures', () => toggleJavaFeatures(true)),
     vscode.commands.registerCommand('javawiz.disableJavaFeatures', () => toggleJavaFeatures(false)),
     vscode.commands.registerCommand('javawiz.createIn', (...args: any[]) => createAdditionalClass('In', context, args)),
     vscode.commands.registerCommand('javawiz.createOut',  (...args: any[]) => createAdditionalClass('Out', context, args)),
-    watchActiveFileForMainMethod()
+    watchActiveFileForMainMethod(),
+    watchWorkspaceForMainFiles()
   )
-  console.log('### JavaWiz extension activated ###')
+  log('JavaWiz extension activated')
 }
 
 // VS Code waits for a returned promise before it ends the extension, but only for a few seconds.
@@ -36,17 +47,31 @@ export function deactivate(): Promise<void> {
 export class Extension {
   static editors : Editors;
   static state: 'notrunning' | 'startup' | 'running' | 'shutdown' = 'notrunning'
+  /** The extension's version from package.json, set on activation; bug reports name it. */
+  static version = ''
 
   static textDocuments: vscode.TextDocument[] = []
   static openTextDocumentLocalUri: string | undefined = undefined // try to run currently open editor as main by default
 
-  static async startDebug(context : vscode.ExtensionContext): Promise<void> {
+  /**
+   * Starts a JavaWiz session for the Java file `uri`, for example the file right-clicked in the
+   * Explorer, or for the file in the active editor if `uri` is not given. Ends a running session
+   * first, but only once the file is known to have a main method.
+   */
+  static async startDebug(context : vscode.ExtensionContext, uri?: vscode.Uri): Promise<void> {
     // The menus only offer this command for a Java file with a main method, but the file may have
     // changed since then, or the command may have been started in another way. Check again before
     // ending a running session, so that a refused start leaves that session alone.
-    const document = vscode.window.activeTextEditor?.document
+    let document: vscode.TextDocument | undefined
+    try {
+      document = uri ? await vscode.workspace.openTextDocument(uri) : vscode.window.activeTextEditor?.document
+    } catch (_e) {
+      document = undefined // for example, the file was deleted after the menu was opened
+    }
     if (!document || document.languageId !== 'java') {
-      vscode.window.showErrorMessage('Debug with JavaWiz needs a Java file with a main method in the active editor.')
+      vscode.window.showErrorMessage(uri
+        ? `Debug with JavaWiz could not open ${path.basename(uri.fsPath)} as a Java file.`
+        : 'Debug with JavaWiz needs a Java file with a main method in the active editor.')
       return
     }
     const fileName = path.basename(document.uri.fsPath)
@@ -71,6 +96,13 @@ export class Extension {
     Extension.editors = new Editors()
 
     try {
+      // Started from the Explorer, the file may not be shown in any editor. Show it in the first
+      // editor column, where JavaWiz highlights the current line, so that the JavaWiz panel opens
+      // beside it. Otherwise the panel would open in the first column, and highlighting the first
+      // line would then open the file on top of the panel and hide it.
+      if (uri && !vscode.window.visibleTextEditors.some(editor => editor.document === document)) {
+        await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.One })
+      }
       Extension.openTextDocumentLocalUri = vscode.workspace.asRelativePath(document.uri)
       Console.initialize()
       Console.show()
@@ -85,13 +117,14 @@ export class Extension {
       await Backend.start(context.extensionUri, debuggerPort) // risk: port might no longer be free
       await Frontend.start(context.extensionUri, frontendPort) // risk: port might no longer be free
       Webview.activate(fileName, frontendPort, communicationPort, debuggerPort)
+      log(`Session started for ${fileName} (frontend port ${frontendPort}, communication port ${communicationPort}, backend port ${debuggerPort})`)
       Extension.state = 'running'
     } catch (e: any) { // some of these initialization operations might fail; in that case, we want to clean up everything else we did
       const message = e instanceof JavaRuntimeCompatibilityError
         ? e.message
         : `Could not start JavaWiz due to an internal error: ${e}`
       vscode.window.showErrorMessage(message)
-      shared.logDebug(String(e))
+      logError(`Session could not start: ${e}`)
       Extension.state = 'running' // ensure endDebug() is executed
       await this.endDebug()
     }
@@ -125,14 +158,14 @@ export class Extension {
 
   private static async shutDownSession(focusOn?: vscode.TextDocument): Promise<void> {
     Extension.state = 'shutdown'
+    log('Session ending')
     let retries = 2
     while(retries > 0) {
       try {
         await Backend.end()
         break
       } catch(e) {
-        shared.logDebug('killing the debugger caused an error: ')
-        shared.logDebug(`${e}`)
+        logError(`Stopping the backend failed: ${e}`)
         --retries
       }
     }

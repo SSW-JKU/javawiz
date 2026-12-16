@@ -112,6 +112,31 @@ function processNode (
   return { nextNode, currentListNodeBox, nodeHeight }
 }
 
+/**
+ * The IDs of the nodes that the next field of a node points to, following each start node's chain the same way the
+ * rows are built (the next field's child while it is a node of a selected node class). Each node is visited once, so
+ * rings end. Example: for `head` → 1, `first` → 2 and `1.next = 2`, the result is `{2}`.
+ */
+function nextFieldTargetIds (
+  startNodes: readonly DataStructureGraphNode[],
+  component: { nodeClassNames: ReadonlySet<string>, nextName: string }
+): Set<number> {
+  const targets = new Set<number>()
+  const visited = new Set<number>()
+  for (const start of startNodes) {
+    let node: DataStructureGraphNode | undefined = start
+    while (node?.traceElement?.kind === 'HeapObject' && !visited.has(node.traceElement.id)) {
+      visited.add(node.traceElement.id)
+      const next: DataStructureGraphNode | undefined = node.childDataStructureGraphNodes[getFieldIndex(node, component.nextName)]
+      if (next?.traceElement?.kind !== 'HeapObject' || !component.nodeClassNames.has(next.traceElement.type))
+        break
+      targets.add(next.traceElement.id)
+      node = next
+    }
+  }
+  return targets
+}
+
 export function createListNodeBoxesAndNextFieldPointers (
   rootDataStructureGraphNode: DataStructureGraphNode,
   listDataStructureGraphNodes: DataStructureGraphNode[],
@@ -136,6 +161,13 @@ export function createListNodeBoxesAndNextFieldPointers (
   listNodeDataStructureGraphNodes.push(...variableDataStructureGraphNodes
     .filter(pointer => (pointer.traceElement as Var).value.kind === 'ReferenceVal' && pointer.childDataStructureGraphNodes[0])
     .map(pointer => pointer.childDataStructureGraphNodes[0]))
+
+  // A chain is drawn in one row only if it starts at its first node. Start nodes that some node's next field points
+  // to (for example a variable pointing into the middle of a list) therefore come after the others; `sort` is stable,
+  // so each group keeps its order, and a ring, where every node is pointed to, keeps the order it had.
+  const nextTargets = nextFieldTargetIds(listNodeDataStructureGraphNodes, component)
+  const isNextTarget = (node: DataStructureGraphNode) => Number(nextTargets.has((node.traceElement as HeapObject).id))
+  listNodeDataStructureGraphNodes.sort((a, b) => isNextTarget(a) - isNextTarget(b))
 
   // process nodes
   let row = 0

@@ -3,18 +3,29 @@ package at.jku.ssw.wsdebug.debugger.vm.jdi
 import at.jku.ssw.wsdebug.debugger.recording.*
 import com.sun.jdi.*
 
-fun createVar(staticField: Field, heap: MutableMap<Long, HeapItem>, classesWithCollectedFields: Collection<ReferenceType>): Var {
+/**
+ * The heap items of one trace state, keyed by [ObjectReference.uniqueID], in the order they were recorded.
+ *
+ * [references] keeps the JDI reference each item was read from. JDI cannot find an object by its ID, so these
+ * references are the only way to read the same objects again in a later step. A reference stays usable while the
+ * program runs on; it only fails with [ObjectCollectedException] once its object has been garbage-collected.
+ */
+class TracedHeap : LinkedHashMap<Long, HeapItem>() {
+    val references: MutableMap<Long, ObjectReference> = HashMap()
+}
+
+fun createVar(staticField: Field, heap: TracedHeap, classesWithCollectedFields: Collection<ReferenceType>): Var {
     return Var(staticField.name(), staticField.typeName(), staticField.declaringType().getValue(staticField).traceValue(heap, classesWithCollectedFields))
 }
 
-fun createVar(field: Field, value: Value?, heap: MutableMap<Long, HeapItem>, classesWithCollectedFields: Collection<ReferenceType>): Var {
+fun createVar(field: Field, value: Value?, heap: TracedHeap, classesWithCollectedFields: Collection<ReferenceType>): Var {
     return Var(field.name(), field.typeName(), value.traceValue(heap, classesWithCollectedFields))
 }
 
 fun createVar(
     frame: com.sun.jdi.StackFrame,
     variable: LocalVariable,
-    heap: MutableMap<Long, HeapItem>,
+    heap: TracedHeap,
     classesWithCollectedFields: Collection<ReferenceType>
 ): Var {
     return Var(variable.name(), variable.typeName(), frame.getValue(variable).traceValue(heap, classesWithCollectedFields))
@@ -23,7 +34,7 @@ fun createVar(
 fun createThisVar(
     typeName: String,
     thisObject: ObjectReference?,
-    heap: MutableMap<Long, HeapItem>,
+    heap: TracedHeap,
     classesWithCollectedFields: Collection<ReferenceType>
 ): Var {
     return Var("this", typeName, thisObject.traceValue(heap, classesWithCollectedFields))
@@ -32,13 +43,14 @@ fun createThisVar(
 /** Placed in [heap] before recursing into a heap object's fields to break reference cycles. */
 private val CYCLE_GUARD = HeapObject(-1, "", true, listOf())
 
-private fun Value?.traceValue(heap: MutableMap<Long, HeapItem>, classesWithCollectedFields: Collection<ReferenceType>): Val {
+private fun Value?.traceValue(heap: TracedHeap, classesWithCollectedFields: Collection<ReferenceType>): Val {
     return when (this) {
         null -> NullVal()
         is PrimitiveValue -> PrimitiveVal(toString())
         is ObjectReference -> {
             // If we have a reference to a heap object that we have not yet recorded, we record it.
             if (!heap.containsKey(uniqueID())) {
+                heap.references[uniqueID()] = this
                 heap[uniqueID()] = CYCLE_GUARD
                 heap[uniqueID()] = when (this) {
                     is StringReference -> toHeapString(heap, classesWithCollectedFields)
@@ -53,8 +65,25 @@ private fun Value?.traceValue(heap: MutableMap<Long, HeapItem>, classesWithColle
     }
 }
 
+/**
+ * Records [reference] and everything reachable from it in [heap], unless it is recorded already, with the values
+ * the object has now.
+ *
+ * Unlike objects reached from variables, a kept object may have been garbage-collected since it was last seen,
+ * because nothing in the program refers to it any more. Such an object no longer exists and is left out: reading
+ * it throws [ObjectCollectedException], and the unfinished entries of this call are removed again.
+ */
+fun traceKeptObject(reference: ObjectReference, heap: TracedHeap, classesWithCollectedFields: Collection<ReferenceType>) {
+    try {
+        reference.traceValue(heap, classesWithCollectedFields)
+    } catch (_: ObjectCollectedException) {
+        heap.values.removeIf { it === CYCLE_GUARD }
+        heap.references.keys.retainAll(heap.keys)
+    }
+}
+
 private fun StringReference.toHeapString(
-    heap: MutableMap<Long, HeapItem>,
+    heap: TracedHeap,
     classesWithCollectedFields: Collection<ReferenceType>
 ): HeapString {
     val instanceFields = referenceType().allFields().filter { !it.isStatic && !it.isSynthetic }
@@ -70,7 +99,7 @@ private fun StringReference.toHeapString(
 }
 
 private fun ArrayReference.toHeapArray(
-    heap: MutableMap<Long, HeapItem>,
+    heap: TracedHeap,
     classesWithCollectedFields: Collection<ReferenceType>
 ): HeapArray {
     return HeapArray(
@@ -89,7 +118,7 @@ private fun ArrayReference.toHeapArray(
 }
 
 private fun ObjectReference.toHeapObject(
-    heap: MutableMap<Long, HeapItem>,
+    heap: TracedHeap,
     classesWithCollectedFields: Collection<ReferenceType>
 ): HeapObject {
     val fields = collectObjectFields(heap, classesWithCollectedFields)
@@ -97,7 +126,7 @@ private fun ObjectReference.toHeapObject(
 }
 
 private fun ObjectReference.collectObjectFields(
-    heap: MutableMap<Long, HeapItem>,
+    heap: TracedHeap,
     classesWithCollectedFields: Collection<ReferenceType>
 ): List<Var> {
     val classType = referenceType() as ClassType

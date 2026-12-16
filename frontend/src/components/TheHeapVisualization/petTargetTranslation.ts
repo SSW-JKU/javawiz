@@ -8,8 +8,9 @@ export function translatePetTarget (
 ): TranslatedPetTarget | undefined {
   const vars: Var[] = []
 
-  for (const frame of traceState.stack) {
-    vars.push(...frame.localVariables)
+  // From the current frame down to `main`, so a local of the current method wins over one of the same name in a caller.
+  for (let depth = traceState.stack.length - 1; depth >= 0; depth--) {
+    vars.push(...traceState.stack[depth].localVariables)
   }
 
   for (const clazz of traceState.loadedClasses) {

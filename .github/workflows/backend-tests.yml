@@ -53,7 +53,7 @@ jobs:
         with:
           cache-provider: basic
 
-      # testAll runs the standard test suite once for every supported JDK.
+      # testAll runs both test suites, the unit tests and the integration tests, once for every supported JDK.
       - name: Run all backend tests
         shell: bash
         run: bash ./gradlew :backend:testAll --continue --no-daemon --stacktrace

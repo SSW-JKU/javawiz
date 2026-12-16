@@ -97,7 +97,7 @@
                 style="width: 100%;"
                 :disabled="indexLabelSetting.isDetected"
                 :title="inputTitle(i)"
-                :class="parsedIndexLabelSettings[i].isValid ? '' : 'invalid-input'"
+                :class="inputClass(i)"
                 @change="saveIndexLabelSettings()">
             </td>
             <td>
@@ -140,14 +140,15 @@
 </template>
 
 <script setup lang="ts">
-import { HTML, LAYOUT, LOCAL_STORAGE } from './constants'
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { HTML, LAYOUT } from './constants'
+import { computed, onMounted, onUnmounted, ref, shallowRef, toRef, watch } from 'vue'
 import { select } from 'd3-selection'
 import { rowYCoordinates } from './state'
 import IconWithTooltip from '@/components/TheToolbar/IconWithTooltip.vue'
 import VizSetting from '@/components/VizSetting.vue'
 import { getCoordinatesOfChange } from './utils'
-import { parseSavedIndexLabelSettings, parseIndexLabelSetting } from './index-processing'
+import { isIndexLabelSettingWithoutArray, parseIndexLabelSetting } from './index-processing'
+import type { ArrayBox } from './types'
 import { animateValueCopies, drawArrayBoxes, drawIndexLabels, drawVariablePointers, drawTemporaryVariableBoxes } from './drawing'
 import {
   createArrayBoxesAndVariablePointers,
@@ -161,25 +162,27 @@ import { CSS, SVG } from '../constants'
 import { getDataStructureGraph, removeChildren } from '../utils'
 import { useVisualizationStore } from '@/store/VisualizationStore'
 import { useGeneralStore } from '@/store/GeneralStore'
+import { useSettingsStore } from '@/store/SettingsStore'
 import { ViewZoom } from '@/helpers/zooming'
 import SvgDefinitions from '@/helpers/SvgDefinitions.vue'
 import help from '../../../assets/icons/controls/help.svg'
 
 const visualizationStore = useVisualizationStore()
 
-const indexLabelSettings = ref(parseSavedIndexLabelSettings(localStorage.getItem(LOCAL_STORAGE.indexes)))
-const showArgs = ref(localStorage.getItem(LOCAL_STORAGE.showArgs) ? localStorage.getItem(LOCAL_STORAGE.showArgs) === 'true' : true)
-const onlyCurrentStackFrame = ref(localStorage.getItem(LOCAL_STORAGE.onlyCurrentStackFrame)
-  ? localStorage.getItem(LOCAL_STORAGE.onlyCurrentStackFrame) === 'true'
-  : false)
-const highlightIndexes = ref(localStorage.getItem(LOCAL_STORAGE.highlightIndexes) ? localStorage.getItem(LOCAL_STORAGE.highlightIndexes) === 'true' : false)
+// The checkboxes change the saved settings through these refs.
+const arraySettings = useSettingsStore().array
+const showArgs = toRef(arraySettings, 'showArgs')
+const onlyCurrentStackFrame = toRef(arraySettings, 'onlyCurrentStackFrame')
+const highlightIndexes = toRef(arraySettings, 'highlightIndexes')
+// The rows of the index table: the saved ones and those detected in the current step. Copies, so that typing in a
+// row changes the saved settings only through saveIndexLabelSettings.
+const indexLabelSettings = ref(arraySettings.indexLabels.map(setting => ({ ...setting })))
 const viewZoom = new ViewZoom(`#${HTML.ids.arrayViz}`)
 viewZoom.contentLeft = measureContentLeft
 const svg = shallowRef(select(`#${HTML.ids.arraySvg}`))
 
 const generalStore = useGeneralStore()
 const traceState = computed(() => generalStore.currentTraceData!.processedTraceState)
-const firstState = computed(() => generalStore.currentTraceData!.firstTraceState)
 const stateIndex = computed(() => generalStore.currentTraceData!.stateIndex)
 const cssVariables = {
   '--cell-font-size': CSS.cell.fontSize + 'px',
@@ -196,10 +199,20 @@ const cssVariables = {
 const minCellWidth = SVG.cellHeight * LAYOUT.arrays.cells.widthMultiplier.min
 const svgWidth = minCellWidth * (LAYOUT.defaultNumberOrCells + 1) + LAYOUT.xOrigin
 const parsedIndexLabelSettings = computed(() => indexLabelSettings.value.map(index => parseIndexLabelSetting(index)))
+// The array boxes of the current step; rows naming none of their arrays are shown gray in the index table.
+const arrayBoxesInStep = shallowRef<ArrayBox[]>([])
+const rowsWithoutArray = computed(() =>
+  parsedIndexLabelSettings.value.map(setting => isIndexLabelSettingWithoutArray(setting, arrayBoxesInStep.value)))
+
+function inputClass (i: number) {
+  if (!parsedIndexLabelSettings.value[i].isValid) return 'invalid-input'
+  return rowsWithoutArray.value[i] ? 'missing-array' : ''
+}
 
 function inputTitle (i: number) {
   const parsedIndexLabelSetting = parsedIndexLabelSettings.value[i]
   if (!parsedIndexLabelSetting.isValid) return 'invalid'
+  if (rowsWithoutArray.value[i]) return `No array named ${parsedIndexLabelSetting.arrayName} at this step`
   return `array name: ${parsedIndexLabelSetting.arrayName}` +
     `\nvariable name(s): ${parsedIndexLabelSetting.variableNames}`
 }
@@ -218,7 +231,7 @@ function addIndexLabelSetting () {
   saveIndexLabelSettings()
 }
 function saveIndexLabelSettings () {
-  localStorage.setItem(LOCAL_STORAGE.indexes, JSON.stringify(indexLabelSettings.value.filter(index => !index.isDetected)))
+  arraySettings.indexLabels = indexLabelSettings.value.filter(index => !index.isDetected).map(setting => ({ ...setting }))
   redraw()
 }
 
@@ -234,7 +247,7 @@ function measureContentLeft () {
 
 function redraw () {
   // process heap
-  const { rootDataStructureGraphNode } = getDataStructureGraph(stateIndex.value, traceState.value, firstState.value, onlyCurrentStackFrame.value)
+  const { rootDataStructureGraphNode } = getDataStructureGraph(traceState.value, onlyCurrentStackFrame.value)
 
   // reset detected indexes
   const hiddenIndexLabelSettings = indexLabelSettings.value.filter(index => index.isHidden)
@@ -246,6 +259,7 @@ function redraw () {
     { traceState: traceState.value, minCellWidth, onlyCurrentStackFrame: onlyCurrentStackFrame.value }
   )
   const { arrayBoxes, variableToArrayPointers } = createArrayBoxesAndVariablePointers(rootDataStructureGraphNode, { showArgs: showArgs.value, minCellWidth })
+  arrayBoxesInStep.value = arrayBoxes
   rowYCoordinates.value = createRowYCoordinates(variableToArrayPointers, arrayBoxes)
   // find writes
   let { ghostIndexLabelCandidates, copyAnimationGroup, vanishedSourceVariables, changeCoordinates } = createGhostIndexLabelsAndCopyAnimations(
@@ -280,17 +294,7 @@ function redraw () {
 }
 
 watch(stateIndex, () => redraw())
-watch(showArgs, () => {
-  localStorage.setItem(LOCAL_STORAGE.showArgs, showArgs.value ? 'true' : 'false')
-  redraw()
-})
-watch(onlyCurrentStackFrame, () => {
-  localStorage.setItem(LOCAL_STORAGE.onlyCurrentStackFrame, onlyCurrentStackFrame.value ? 'true' : 'false')
-  redraw()
-})
-watch(highlightIndexes, () => {
-  localStorage.setItem(LOCAL_STORAGE.highlightIndexes, highlightIndexes.value ? 'true' : 'false')
-})
+watch([showArgs, onlyCurrentStackFrame], () => redraw())
 
 onMounted(() => {
   // selection was empty when component was created, since template was not inserted yet
@@ -454,6 +458,11 @@ onUnmounted(() => {
   height: auto;
   width: auto;
   white-space: nowrap;
+}
+
+.missing-array {
+  color: var(--jw-medium-gray);
+  font-style: italic;
 }
 
 .invalid-input {

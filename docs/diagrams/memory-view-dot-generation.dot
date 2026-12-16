@@ -1,0 +1,139 @@
+// How the Memory View builds its DOT string: which class writes which part, and in which order.
+// Render with: dot -Tsvg docs/diagrams/memory-view-dot-generation.dot -o docs/diagrams/memory-view-dot-generation.svg
+// Code: frontend/src/components/TheHeapVisualization/ (HeapVizChart.ts, RootsNodeRenderer.ts, ReferenceEdge.ts, Types/*.ts)
+digraph memory_view_dot_generation {
+    graph [bgcolor="#F7F9FC" color="#CBD5E1" fontcolor="#1F2937" fontname="Arial" fontsize=18
+        label="Memory View — how each component builds its part of the DOT string"
+        labelloc=t labeljust=l margin=0.18 nodesep=0.3 rankdir=TB ranksep=0.45
+        splines=spline compound=true newrank=true]
+    node [fontname="Arial" fontsize=10 margin="0.08,0.04" shape=box style="rounded,filled" fillcolor="#FFFFFF" color="#6B9DC8"]
+    edge [color="#64748B" fontcolor="#334155" fontname="Arial" fontsize=9 penwidth=1.15 arrowsize=0.68]
+
+    // ------------------------------------------------------------------ 1 triggers
+    subgraph cluster_triggers {
+        label="1  TRIGGERS"
+        color="#9CC2E5" fontcolor="#1E4E79" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#EEF6FF"
+        traceWatch [label=<<B>New trace state</B><BR/><FONT POINT-SIZE="9">HeapVizChart.init(): watch on currentTraceData<BR/>→ new HeapVizTraceState(processedState, renderContext)<BR/>wraps every frame, class, heap item, variable</FONT>>]
+        settingsChange [label=<<B>Settings and clicks</B><BR/><FONT POINT-SIZE="9">setShowMemory(), setDataStructureVisibilitySettings(),<BR/>click on ➕ / arrow cell or “… more / show less”<BR/>(HeapVizMetaStore expanded / fully visible)</FONT>>]
+        hoverChange [label=<<B>Hover change</B><BR/><FONT POINT-SIZE="9">watch on highlights<BR/>(code lines and conditions ignored)</FONT>>]
+    }
+
+    redraw [label=<<B>HeapVizChart.redraw()</B><BR/><FONT POINT-SIZE="9">1. calculateNodeVisibility(): sets isVisible on heap items,<BR ALIGN="LEFT"/>    starting from faked items, expanded locals, this,<BR ALIGN="LEFT"/>    and statics; follows expanded fields / elements<BR ALIGN="LEFT"/>2. render()<BR ALIGN="LEFT"/>3. same string as last time → stop<BR ALIGN="LEFT"/></FONT>> fillcolor="#DCEBFA" color="#2F6FB0" penwidth=1.6]
+    applyHover [label=<<B>HeapVizChart.applyHoverColors()</B><BR/><FONT POINT-SIZE="9">calls render() only to read the colors;<BR/>no new layout</FONT>> fillcolor="#DCEBFA" color="#2F6FB0" penwidth=1.6]
+
+    // ------------------------------------------------------------------ 2 top level
+    subgraph cluster_chart {
+        label="2  HeapVizChart.render() — the whole graph, in this order"
+        color="#8FBF8F" fontcolor="#245C24" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#EEF8EE"
+        chartRender [shape=plain fillcolor="none" label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="5" COLOR="#5E9E5E" BGCOLOR="#FFFFFF">
+            <TR><TD PORT="hdr" ALIGN="LEFT"><FONT FACE="Courier" POINT-SIZE="9">digraph { graph [rankdir=LR …] edge [dir=both, odot → vee] node [shape=plaintext]</FONT></TD></TR>
+            <TR><TD PORT="nodes" ALIGN="LEFT"><B>getNodes()</B><FONT POINT-SIZE="9">: roots cluster + heap cluster (leading whitespace stripped)</FONT></TD></TR>
+            <TR><TD PORT="edges" ALIGN="LEFT"><B>traceState.edges()</B></TD></TR>
+            <TR><TD PORT="anchor" ALIGN="LEFT"><FONT FACE="Courier" POINT-SIZE="9">roots:stack_header:se -&gt; heap_anchor [style=invis weight=100]</FONT><BR ALIGN="LEFT"/><FONT POINT-SIZE="9">only if a heap item is visible</FONT></TD></TR>
+            <TR><TD PORT="end" ALIGN="LEFT"><FONT FACE="Courier" POINT-SIZE="9">}</FONT></TD></TR>
+        </TABLE>>]
+    }
+
+    // ------------------------------------------------------------------ 3 roots
+    subgraph cluster_roots {
+        label="3a  NODE “roots” — one HTML table: Statics + Stack"
+        color="#C99A2E" fontcolor="#7A5A12" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#FFF8E6"
+        rootsRenderer [label=<<B>renderRootsNode(traceState)</B> <FONT POINT-SIZE="9">RootsNodeRenderer.ts</FONT><BR/><FONT POINT-SIZE="9">subgraph cluster_roots { roots [label=&lt;&lt;table id="rootsTable"&gt;<BR ALIGN="LEFT"/>  “Statics” header row<BR ALIGN="LEFT"/>  + rows of every visible loaded class<BR ALIGN="LEFT"/>  spacer row, “Stack” header row (port stack_header)<BR ALIGN="LEFT"/>  + rows of every stack frame, main first;<BR ALIGN="LEFT"/>    internal frames → one red “…” row<BR ALIGN="LEFT"/>&lt;/table&gt;&gt;] }<BR ALIGN="LEFT"/></FONT>>]
+        loadedClass [label=<<B>HeapVizLoadedClass.render()</B><BR/><FONT POINT-SIZE="9">only if it has static fields:<BR ALIGN="LEFT"/>• class header row (bgColor from hover)<BR ALIGN="LEFT"/>• one HeapVizVar row per static field<BR ALIGN="LEFT"/>• bytes row if showMemory<BR ALIGN="LEFT"/></FONT>>]
+        stackFrame [label=<<B>HeapVizStackFrame.render()</B><BR/><FONT POINT-SIZE="9">• method header row (displayText, hover bgColor)<BR ALIGN="LEFT"/>• HeapVizVar row for this (if any)<BR ALIGN="LEFT"/>• one HeapVizVar row per local variable<BR ALIGN="LEFT"/>• bytes row if showMemory<BR ALIGN="LEFT"/></FONT>>]
+    }
+
+    // ------------------------------------------------------------------ 3b heap
+    subgraph cluster_heap {
+        label="3b  HEAP — one node per visible heap item"
+        color="#B39DDB" fontcolor="#4A2F80" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#F4F0FB"
+        heapCluster [label=<<B>HeapVizChart.getHeapNodeCluster()</B><BR/><FONT POINT-SIZE="9">subgraph cluster_heap (blue, “Heap” title, margin 0) {<BR ALIGN="LEFT"/>  subgraph cluster_heap_body (white) {<BR ALIGN="LEFT"/>    renderNode() of visible faked items first,<BR ALIGN="LEFT"/>    then of the other visible items<BR ALIGN="LEFT"/>    heap_anchor [invisible point] — always last<BR ALIGN="LEFT"/>} }<BR ALIGN="LEFT"/></FONT>>]
+        renderNode [label=<<B>HeapVizHeapItem.renderNode()</B> <FONT POINT-SIZE="9">shared wrapper</FONT><BR/><FONT POINT-SIZE="9">obj_N [label=&lt;&lt;table&gt;<BR ALIGN="LEFT"/>  header row: short type name, port heap_object_header<BR ALIGN="LEFT"/>  ${this.render()}  ← subclass rows<BR ALIGN="LEFT"/>&lt;/table&gt;&gt;, class="…"]<BR ALIGN="LEFT"/>new item (isNew) → extra red outer table, red title<BR ALIGN="LEFT"/></FONT>>]
+        heapObject [label=<<B>HeapVizHeapObject.render()</B><BR/><FONT POINT-SIZE="9">memory header row · one HeapVizVar row per field<BR ALIGN="LEFT"/>(first MAX_SHOWN_FIELDS while collapsed)<BR ALIGN="LEFT"/>or “fields hidden” · “… n more / show less” row<BR ALIGN="LEFT"/>· memory total row<BR ALIGN="LEFT"/></FONT>>]
+        heapString [label=<<B>HeapVizHeapString.render()</B><BR/><FONT POINT-SIZE="9">data-structure fields shown → HeapVizVar row of value field<BR ALIGN="LEFT"/>otherwise one compact row: "text"<BR ALIGN="LEFT"/>· memory rows if showMemory<BR ALIGN="LEFT"/></FONT>>]
+        heapArray [label=<<B>HeapVizHeapArray.render()</B><BR/><FONT POINT-SIZE="9">memory header + length rows, then<BR ALIGN="LEFT"/>• reference array: one vertical row per element<BR ALIGN="LEFT"/>   [i] · port cell · element.render()<BR ALIGN="LEFT"/>• primitive array: nested horizontal table,<BR ALIGN="LEFT"/>   index row, value row, bytes row<BR ALIGN="LEFT"/>• empty array: “empty” row · more/less cell<BR ALIGN="LEFT"/></FONT>>]
+    }
+
+    // ------------------------------------------------------------------ 4 cells
+    subgraph cluster_cells {
+        label="4  CELLS — rows and values shared by roots and heap" labelloc=b
+        color="#94A3B8" fontcolor="#334155" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#F1F5F9"
+        varRow [shape=plain fillcolor="none" label=<<TABLE BORDER="1" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" COLOR="#64748B" BGCOLOR="#FFFFFF">
+            <TR><TD COLSPAN="4"><B>HeapVizVar.render()</B><FONT POINT-SIZE="9"> — one &lt;tr&gt;: three cells, four with showMemory</FONT></TD></TR>
+            <TR><TD><FONT POINT-SIZE="9">bytes<BR/>(only with showMemory)</FONT></TD><TD><FONT POINT-SIZE="9">type + name<BR/>(red bold if changed)</FONT></TD><TD><FONT POINT-SIZE="9">port cell<BR/>arrow starts here</FONT></TD><TD><FONT POINT-SIZE="9">value cell<BR/>value.render()</FONT></TD></TR>
+        </TABLE>>]
+        arrayElement [label=<<B>HeapVizHeapArrayElementVar.render()</B><BR/><FONT POINT-SIZE="9">= value.render(); port = index</FONT>>]
+        val [label=<<B>HeapVizVal.fromVal() → value.render()</B><BR/><FONT POINT-SIZE="9">HeapVizPrimitiveVal: &lt;font&gt;&amp;nbsp;42&amp;nbsp;&lt;/font&gt;<BR ALIGN="LEFT"/>HeapVizNullVal: &lt;i&gt;null&lt;/i&gt;<BR ALIGN="LEFT"/>HeapVizReferenceVal: '' if expanded (the arrow shows it), else ➕<BR ALIGN="LEFT"/></FONT>>]
+    }
+
+    // ------------------------------------------------------------------ 5 edges
+    subgraph cluster_edges {
+        label="5  EDGES — HeapVizTraceState.edges()"
+        color="#D08770" fontcolor="#8A3B1F" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#FDF1EC"
+        stackEdges [label=<<B>getStackEdges()</B><BR/><FONT POINT-SIZE="9">visible, expanded reference locals and this</FONT>>]
+        staticsEdges [label=<<B>getStaticsEdges()</B><BR/><FONT POINT-SIZE="9">visible classes' expanded static references,<BR/>edges(false) → [constraint="false"]</FONT>>]
+        fieldEdges [label=<<B>getFieldEdges()</B><BR/><FONT POINT-SIZE="9">edges() of every visible heap item:<BR ALIGN="LEFT"/>object: expanded reference fields among the shown rows<BR ALIGN="LEFT"/>   (hidden fields of a collapsed object: no edge)<BR ALIGN="LEFT"/>string: value field, if fields shown and expanded<BR ALIGN="LEFT"/>array: expanded reference elements among the shown rows<BR ALIGN="LEFT"/>   (hidden elements of a collapsed array: no edge)<BR ALIGN="LEFT"/></FONT>>]
+        varEdges [label=<<B>HeapVizVar.edges() / HeapVizHeapArrayElementVar.edges()</B><BR/><FONT POINT-SIZE="9">edgeStyle: hovered orange › highlighted green › changed red › black</FONT>>]
+        refEdge [label=<<B>renderReferenceEdge()</B> <FONT POINT-SIZE="9">ReferenceEdge.ts</FONT><BR/><FONT POINT-SIZE="9">node:port:e -&gt; obj_N:heap_object_header:w<BR/>[id="edge-…" color="black" penwidth="1.2"]</FONT>> fillcolor="#FFE4D6" color="#D08770"]
+    }
+
+    // ------------------------------------------------------------------ shared inputs
+    subgraph cluster_inputs {
+        label="Read by every render() and edges() — hover colors, expansion, ids"
+        color="#CBD5E1" fontcolor="#475569" fontname="Arial Bold" fontsize=11 style="rounded,dashed"
+        renderContext [shape=note fillcolor="#FFF0C2" color="#C99A2E" label=<<B>MemoryViewRenderContext</B><BR/><FONT POINT-SIZE="9">showMemory · data-structure visibility settings<BR/>highlights → bgColor, edge style</FONT>>]
+        metaStore [shape=note fillcolor="#FFF0C2" color="#C99A2E" label=<<B>HeapVizMetaStore</B><BR/><FONT POINT-SIZE="9">isExpanded(identifier) · isFullyVisible(identifier)</FONT>>]
+        identifiers [shape=note fillcolor="#FFF0C2" color="#C99A2E" label=<<B>trace-identifiers.ts</B><BR/><FONT POINT-SIZE="9">node and port names (roots:local_0_x, obj_3:next)<BR/>injectedTitleAttributes(): cell ids as title="id=&amp;quot;…&amp;quot;"</FONT>>]
+    }
+
+    // ------------------------------------------------------------------ consumers
+    subgraph cluster_consumers {
+        label="6  WHAT USES THE STRING"
+        color="#9CC2E5" fontcolor="#1E4E79" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#EEF6FF"
+        graphviz [label=<<B>d3-graphviz renderDot()</B><BR/><FONT POINT-SIZE="9">layout + animated transition;<BR/>then processInjectedTitles() turns the titles into SVG ids</FONT>>]
+        hoverStyles [label=<<B>hoverStylesFromDot()</B> <FONT POINT-SIZE="9">HoverRecoloring.ts</FONT><BR/><FONT POINT-SIZE="9">reads cell bgcolor / font color and edge color by id;<BR/>applyHoverStyles() copies the differences into the SVG</FONT>>]
+    }
+
+    // Flow
+    traceWatch -> redraw
+    settingsChange -> redraw
+    hoverChange -> applyHover
+    redraw -> chartRender:hdr [lhead=cluster_chart label="render()"]
+    applyHover -> chartRender:hdr [lhead=cluster_chart label="render()" style=dashed]
+
+    chartRender:nodes -> rootsRenderer [label="getStackAndStaticsNodeCluster()"]
+    chartRender:nodes -> heapCluster [label="getHeapNodeCluster()"]
+    chartRender:edges -> stackEdges
+    chartRender:edges -> staticsEdges
+    chartRender:edges -> fieldEdges
+
+    rootsRenderer -> loadedClass [label="visible classes"]
+    rootsRenderer -> stackFrame [label="non-internal frames"]
+    loadedClass -> varRow [label="static fields"]
+    stackFrame -> varRow [label="this, locals"]
+
+    heapCluster -> renderNode [label="visible items"]
+    renderNode -> heapObject [label="render()"]
+    renderNode -> heapString [label="render()"]
+    renderNode -> heapArray [label="render()"]
+    heapObject -> varRow [label="fields"]
+    heapString -> varRow [label="value field"]
+    heapArray -> arrayElement [label="elements"]
+    varRow -> val
+    arrayElement -> val
+
+    stackEdges -> varEdges
+    staticsEdges -> varEdges
+    fieldEdges -> varEdges
+    varEdges -> refEdge
+
+    chartRender:end -> graphviz [label="dotString" color="#2F6FB0" fontcolor="#2F6FB0" penwidth=1.6]
+    chartRender:end -> hoverStyles [color="#2F6FB0" penwidth=1.6]
+
+    { rank=same; rootsRenderer; heapCluster; stackEdges; staticsEdges; fieldEdges }
+    rootsRenderer -> heapCluster -> stackEdges [style=invis]
+
+    // Shared inputs: listed as a legend next to the cells instead of crossing edges
+    val -> metaStore [style=invis]
+    { rank=same; renderContext; metaStore; identifiers }
+}

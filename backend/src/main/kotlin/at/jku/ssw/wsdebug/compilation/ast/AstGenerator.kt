@@ -5,15 +5,40 @@ package at.jku.ssw.wsdebug.compilation.ast
 import at.jku.ssw.wsdebug.compilation.ast.lang.*
 import at.jku.ssw.wsdebug.compilation.instrumentation.Positioning
 import com.sun.source.tree.CompilationUnitTree
+import com.sun.tools.javac.code.Flags
+import com.sun.tools.javac.code.Symbol
 import com.sun.tools.javac.tree.JCTree
+import com.sun.tools.javac.tree.TreeInfo
 
 val CONSTRUCTOR_NAME = "<init>"
 
-fun generateAst(tree: JCTree.JCCompilationUnit, callFixup: CallFixup, positioning: Positioning): AbstractSyntaxTree {
-    val astFile = AstGenerator(positioning, callFixup).generateAstFile(tree)
-    return AbstractSyntaxTree(astFile, tree.sourceFile.name)
+/**
+ * Reports whether the debugger shows the steps of the constructor that javac adds to [cls] when its source declares
+ * none. It does so only when its superclasses, followed upward through the classes of the program, lead to a
+ * constructor written in the source, so that the steps lead into a constructor the user wrote. For example,
+ * `new Sub()` with `class Sub extends Base {}` and `Base() { v = 1; }` stops on the line `class Sub extends Base {`
+ * for the `super()` call, runs `Base()`, then runs the field initializers of `Sub`. With `class Mid extends Base {}`
+ * and `class Sub extends Mid {}`, both `Sub()` and `Mid()` are shown.
+ *
+ * Hidden stay the added constructors of a chain that has no constructor written in the source, such as
+ * `class A { int a = 1; }` and `class B extends A {}`: they only call `super()` and run field initializers, which
+ * are not shown either. The same holds when the chain reaches `Object` or a JDK class such as `Exception` without
+ * such a constructor, and for enums and records.
+ */
+fun showsImplicitConstructor(cls: Symbol.ClassSymbol): Boolean {
+    var superclass = cls.superclass?.tsym as? Symbol.ClassSymbol
+    // Cyclic inheritance (`class A extends B`, `class B extends A`) is a compile error, but the syntax tree is still
+    // built, so the walk stops at a class it has already seen.
+    val seen = mutableSetOf(cls)
+    // javac sets FROM_SOURCE on every class it enters from a source file of this compilation, in any of its files.
+    while (superclass != null && seen.add(superclass) && (superclass.flags() and Flags.FROM_SOURCE.toLong()) != 0L) {
+        val declaresConstructor = superclass.members().getSymbols { it.isConstructor }
+            .any { (it.flags() and Flags.GENERATEDCONSTR) == 0L }
+        if (declaresConstructor) return true
+        superclass = superclass.superclass?.tsym as? Symbol.ClassSymbol
+    }
+    return false
 }
-
 
 class AstGenerator(val pos: Positioning, val callFixup: CallFixup) {
     fun generateAstFile(node: CompilationUnitTree): AstFile {
@@ -38,7 +63,19 @@ class AstGenerator(val pos: Positioning, val callFixup: CallFixup) {
             node.members.filterIsInstance<JCTree.JCMethodDecl>()
                 .filterNot { it.body == null }
                 .map { generateMethod(it) },
+            staticFieldLines(node),
         )
+    }
+
+    /**
+     * Returns the declaration line of each static field of [node]: fields declared `static`, enum constants (javac
+     * marks them static), and the fields of an interface, which are static without the keyword.
+     */
+    private fun staticFieldLines(node: JCTree.JCClassDecl): Map<String, Int> {
+        val isInterface = (node.mods.flags and Flags.INTERFACE.toLong()) != 0L
+        return node.members.filterIsInstance<JCTree.JCVariableDecl>()
+            .filter { isInterface || (it.mods.flags and Flags.STATIC.toLong()) != 0L }
+            .associate { it.name.toString() to pos.getBeginLine(it) }
     }
 
     private fun generateMethod(node: JCTree.JCMethodDecl): Method {
@@ -48,17 +85,54 @@ class AstGenerator(val pos: Positioning, val callFixup: CallFixup) {
         if (node.sym.isConstructor) {
             signature = "$className $className (${node.params})"
         }
+        val begin = pos.getBeginLine(node)
+        val body = withAddedSuperCallOnlyIfShown(node, generateBlock(node.getBody()))
+        // javac places the constructor it adds on the class declaration line and gives it no end position, so its
+        // range ends on line 0 and contains no line. The debugger shows only steps on lines inside a method, so this
+        // keeps the constructor hidden. A shown implicit constructor gets its class line as its whole range instead,
+        // like a one-line constructor `Sub() { super(); }`, so its steps are shown and the Flowchart View finds its
+        // `super();` call on that line.
+        val shownImplicitConstructor = (node.mods.flags and Flags.GENERATEDCONSTR) != 0L &&
+                showsImplicitConstructor(node.sym.owner as Symbol.ClassSymbol)
         return Method(
-            pos.getBeginLine(node),
-            pos.getEndLine(node),
+            begin,
+            if (shownImplicitConstructor) begin else pos.getEndLine(node),
             node.name.toString(),
             signature,
-            generateBlock(node.getBody()),
+            if (shownImplicitConstructor) body.onLine(begin) else body,
             className,
             node.params.length(),
             uuid
         )
     }
+
+    /**
+     * Returns the [body] generated for the constructor [node], with the `super();` that javac adds kept only where it
+     * leads to a constructor whose steps are shown. javac adds `super();` as the first statement of every constructor
+     * that starts with neither `super(...)` nor `this(...)`, without an end position in the source.
+     *
+     * - When it calls a constructor of `Object` or a JDK class, or an added constructor of the program that stays
+     *   hidden (see [showsImplicitConstructor]), it is left out: nothing of that call is shown, and the Flowchart View
+     *   should not draw a statement that nobody wrote. `Base() { v = 1; }` in `class Base` gets the body `v = 1;`.
+     * - Otherwise it stays, because the Flowchart View draws the called constructor at this call, and it is placed on
+     *   its begin line, so it is highlighted on the step that runs it, like a `super();` written there. With
+     *   `class Base extends Top` and `Top() { t = 1; }`, `Base() { v = 1; }` gets the body `super(); v = 1;`.
+     */
+    private fun withAddedSuperCallOnlyIfShown(node: JCTree.JCMethodDecl, body: Block): Block {
+        val first = node.body.statements.firstOrNull() ?: return body
+        if (!node.sym.isConstructor || !TreeInfo.isSuperCall(first) || pos.hasEndPosition(first)) return body
+        val called = TreeInfo.symbol(((first as JCTree.JCExpressionStatement).expr as JCTree.JCMethodInvocation).meth)
+        val calledClass = called?.owner as? Symbol.ClassSymbol
+        val calledIsShown = calledClass != null && (calledClass.flags() and Flags.FROM_SOURCE.toLong()) != 0L &&
+                ((called.flags() and Flags.GENERATEDCONSTR) == 0L || showsImplicitConstructor(calledClass))
+        val superCall = body.statements.first() as Statement
+        val rest = body.statements.drop(1)
+        return Block(body.begin, body.end, if (calledIsShown) listOf(superCall.copy(end = superCall.begin)) + rest else rest)
+    }
+
+    /** Returns this block with itself and its statements placed on [line], for a block that has no end position. */
+    private fun Block.onLine(line: Int): Block =
+        Block(line, line, statements.map { if (it is Statement) it.copy(begin = line, end = line) else it })
 
     private fun generateBlock(node: JCTree.JCBlock): Block {
         return Block(

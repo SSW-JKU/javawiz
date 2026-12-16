@@ -138,7 +138,7 @@ export type GhostIndexLabelCandidate = Pick<IndexLabel, 'arrayBox' | 'text' | 'c
 
 /**
  * One row of the index table in the Array View settings: an expression that says which index labels to draw.
- * The settings the user adds are saved in localStorage; detected settings are added again in every step.
+ * The settings the user adds are saved with the other settings; detected settings are added again in every step.
  */
 export interface IndexLabelSetting {
   /**

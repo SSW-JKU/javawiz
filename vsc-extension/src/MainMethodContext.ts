@@ -1,9 +1,12 @@
 import * as vscode from 'vscode'
 import * as _ from 'lodash'
-import { resolveMainMethods } from './Codelens'
+import { resolveMainClasses, resolveMainMethods } from './Codelens'
 
 /** Name of the context key read by the `when` clauses of `javawiz.start` in `package.json`. */
 const CONTEXT_KEY = 'javawiz.activeFileHasMain'
+
+/** Name of the context key read by the Explorer's `when` clause of `javawiz.start` in `package.json`. */
+const FILES_CONTEXT_KEY = 'javawiz.filesWithMain'
 
 /** The part of the API exported by the Red Hat Java extension (`redhat.java`) that is used here. */
 interface RedHatJavaApi {
@@ -63,16 +66,78 @@ export function watchActiveFileForMainMethod(): vscode.Disposable {
     })
   ]
 
-  // `serverReady()` belongs to the API that the Red Hat Java extension exports to other extensions.
-  // The returned promise resolves once its language server can answer questions such as "where are
-  // the main methods of this file?". It is listed in `extensionDependencies`, so it is activated
-  // before JavaWiz and its exports are available here. Before that point, `update()` gets no answer.
-  const javaApi = vscode.extensions.getExtension<RedHatJavaApi>('redhat.java')?.exports
-  javaApi?.serverReady?.().then(() => update(), () => undefined)
+  whenJavaServerReady(update)
 
   update()
 
   return vscode.Disposable.from(...subscriptions, { dispose: () => updateAfterEdit.cancel() })
+}
+
+/**
+ * Keeps the context key `javawiz.filesWithMain` up to date: the list of the absolute paths of all
+ * files in the workspace in which the Java language support finds a main method, or an empty list
+ * while it cannot answer. The Explorer's context menu offers "Debug with JavaWiz" only for the files
+ * in this list. Its `when` clause `resourcePath in javawiz.filesWithMain` checks whether the
+ * right-clicked file's path is in the list; VS Code sets `resourcePath` to the file's `fsPath`.
+ *
+ * A menu cannot ask the language support about the clicked file when it opens, so the list is
+ * prepared in advance: once the Java language support has finished loading, and again shortly after
+ * a Java file is created, deleted, or changed on disk, for example by saving it. Unsaved edits do
+ * not change the list; starting JavaWiz checks the file again.
+ *
+ * Call it once when the extension is activated:
+ *
+ *     context.subscriptions.push(watchWorkspaceForMainFiles())
+ *
+ * @returns a disposable that stops watching the Java files
+ */
+export function watchWorkspaceForMainFiles(): vscode.Disposable {
+  // Same guard as in `watchActiveFileForMainMethod`: only the newest check sets the key.
+  let latestRequest = 0
+
+  const update = async (): Promise<void> => {
+    const request = ++latestRequest
+    let paths: string[] = []
+    try {
+      const mainClasses = await resolveMainClasses()
+      // `Uri.file(...).fsPath` writes the path as VS Code does for `resourcePath`, for example with a
+      // lowercase drive letter on Windows.
+      paths = mainClasses.flatMap(mainClass => mainClass.filePath ? [vscode.Uri.file(mainClass.filePath).fsPath] : [])
+    } catch (_e) {
+      // The Java language support could not answer: keep the list empty.
+    }
+    if (request === latestRequest) {
+      vscode.commands.executeCommand('setContext', FILES_CONTEXT_KEY, paths)
+    }
+  }
+  // Saving several files, or a branch switch, changes many files at once; search only once afterwards.
+  const updateAfterChange = _.debounce(update, 1000)
+
+  // Reports Java files that are created, changed, or deleted on disk, by VS Code or by other programs.
+  const watcher = vscode.workspace.createFileSystemWatcher('**/*.java')
+  const subscriptions = [
+    watcher,
+    watcher.onDidCreate(() => updateAfterChange()),
+    watcher.onDidChange(() => updateAfterChange()),
+    watcher.onDidDelete(() => updateAfterChange())
+  ]
+
+  whenJavaServerReady(update)
+
+  return vscode.Disposable.from(...subscriptions, { dispose: () => updateAfterChange.cancel() })
+}
+
+/**
+ * Calls `callback` once the Java language support has finished loading.
+ *
+ * `serverReady()` belongs to the API that the Red Hat Java extension exports to other extensions.
+ * The returned promise resolves once its language server can answer questions such as "where are
+ * the main methods of this file?". It is listed in `extensionDependencies`, so it is activated
+ * before JavaWiz and its exports are available here. Before that point, such questions get no answer.
+ */
+function whenJavaServerReady(callback: () => void): void {
+  const javaApi = vscode.extensions.getExtension<RedHatJavaApi>('redhat.java')?.exports
+  javaApi?.serverReady?.().then(() => callback(), () => undefined)
 }
 
 /**

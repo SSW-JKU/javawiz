@@ -4,11 +4,17 @@
 
 [![Website](https://img.shields.io/badge/Website-javawiz.net-5b21b6)](https://javawiz.net/)
 
-[![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-Install%20JavaWiz-007ACC?logo=visualstudiocode&logoColor=white)](https://marketplace.visualstudio.com/items?itemName=SSW-JKU.javawiz)
-[![JetBrains Marketplace](https://img.shields.io/badge/IntelliJ%20IDEA-Install%20JavaWiz-000000?logo=intellijidea&logoColor=white)](https://plugins.jetbrains.com/plugin/32457-javawiz)
+[![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-Install%20JavaWiz-007ACC)](https://marketplace.visualstudio.com/items?itemName=SSW-JKU.javawiz)
+[![JetBrains Marketplace](https://img.shields.io/badge/IntelliJ%20IDEA-Install%20JavaWiz-087CFA?logo=intellijidea&logoColor=white)](https://plugins.jetbrains.com/plugin/32457-javawiz)
 
+<!-- release downloads start -->
 [![GitHub release](https://img.shields.io/github/v/release/SSW-JKU/javawiz)](https://github.com/SSW-JKU/javawiz/releases)
-[![Latest build artifacts](https://img.shields.io/badge/Latest%20Build-Download-181717?logo=github&logoColor=white)](https://github.com/SSW-JKU/javawiz/releases/latest)
+[![Backend JAR](https://img.shields.io/badge/Download-backend--2.5.0.jar-181717?logo=github&logoColor=white)](https://github.com/SSW-JKU/javawiz/releases/download/v2.5.0/backend-2.5.0.jar)
+[![Frontend ZIP](https://img.shields.io/badge/Download-frontend--2.5.0.zip-181717?logo=github&logoColor=white)](https://github.com/SSW-JKU/javawiz/releases/download/v2.5.0/frontend-2.5.0.zip)
+[![IntelliJ plugin ZIP](https://img.shields.io/badge/Download-intellij--plugin--2.5.0.zip-181717?logo=github&logoColor=white)](https://github.com/SSW-JKU/javawiz/releases/download/v2.5.0/intellij-plugin-2.5.0.zip)
+[![VS Code extension VSIX](https://img.shields.io/badge/Download-javawiz--2.5.0.vsix-181717?logo=github&logoColor=white)](https://github.com/SSW-JKU/javawiz/releases/download/v2.5.0/javawiz-2.5.0.vsix)
+[![Source code ZIP](https://img.shields.io/badge/Download-source--2.5.0.zip-181717?logo=github&logoColor=white)](https://github.com/SSW-JKU/javawiz/archive/refs/tags/v2.5.0.zip)
+<!-- release downloads end -->
 
 [![Backend CI](https://img.shields.io/github/actions/workflow/status/SSW-JKU/javawiz/backend-tests.yml?branch=main&label=Backend%20CI&logo=githubactions&logoColor=white)](https://github.com/SSW-JKU/javawiz/actions/workflows/backend-tests.yml)
 [![IntelliJ Plugin CI](https://img.shields.io/github/actions/workflow/status/SSW-JKU/javawiz/intellij-plugin-checks.yml?branch=main&label=IntelliJ%20Plugin%20CI&logo=githubactions&logoColor=white)](https://github.com/SSW-JKU/javawiz/actions/workflows/intellij-plugin-checks.yml)
@@ -62,24 +68,30 @@ Unlike a traditional debugger, JavaWiz records the execution trace. You can move
 | [![Array View](docs/img/array-view.png)](https://javawiz.net/#features-section) | [![Input View](docs/img/input-view.png)](https://javawiz.net/#features-section) |
 | See index expressions, assignments, and data movement. | See consumed input, remaining input, and operation results. |
 
-| Stream View |
-|:---:|
-| [![Stream View](docs/img/stream-viz.png)](https://javawiz.net/#features-section) |
-| Follow execution order and element lineage through filtering, mapping, and terminal operations. |
+| Stream View | Event History View |
+|:---:|:---:|
+| [![Stream View](docs/img/stream-viz.png)](https://javawiz.net/#features-section) | [![Event History View](docs/img/history-view.png)](https://javawiz.net/#features-section) |
+| Follow execution order and element lineage through filtering, mapping, and terminal operations. | Browse calls and assignments, search them, and jump to any matching step. |
 
 ## 🚀 Get JavaWiz
 
 ### Visual Studio Code
 
-Install [JavaWiz from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=SSW-JKU.javawiz), open a Java file with a `main` method, and use **Debug with JavaWiz** above the `main` method or from the editor context menu. JavaWiz requires **Visual Studio Code 1.87.0 or newer**.
+Install [JavaWiz from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=SSW-JKU.javawiz), open a Java file with a `main` method, and use **Debug with JavaWiz** above the `main` method or from the context menu of the editor or the Explorer. JavaWiz requires **Visual Studio Code 1.87.0 or newer**.
 
 ### IntelliJ IDEA
 
-Install [JavaWiz from the JetBrains Marketplace](https://plugins.jetbrains.com/plugin/32457-javawiz): in IntelliJ IDEA, open **Settings → Plugins → Marketplace**, search for **JavaWiz**, and click **Install**. Then open a Java file with a `main` method and use **Debug *File* with JavaWiz** next to the `main` method or from the editor context menu. JavaWiz requires **IntelliJ IDEA 2026.2.1 or newer**.
+Install [JavaWiz from the JetBrains Marketplace](https://plugins.jetbrains.com/plugin/32457-javawiz): in IntelliJ IDEA, open **Settings → Plugins → Marketplace**, search for **JavaWiz**, and click **Install**. Then open a Java file with a `main` method and use **Debug *File* with JavaWiz** next to the `main` method or from the context menu of the editor or the Project tree. JavaWiz requires **IntelliJ IDEA 2026.2.1 or newer**.
 
 To install without the Marketplace, download the plugin ZIP from [GitHub Releases](https://github.com/SSW-JKU/javawiz/releases) and choose **Settings → Plugins → ⚙ → Install Plugin from Disk**.
 
 > JavaWiz currently requires **JDK 25 or newer**. In Visual Studio Code, JavaWiz uses the JDK from the setting `java.jdt.ls.java.home` if it is set, and otherwise `java` and `javac` from `PATH`.
+
+### Reporting a problem
+
+Use the bug icon in the JavaWiz toolbar to send a bug report, feature request, or question to the JavaWiz team. A bug report can include your source code, a screenshot of JavaWiz, and JavaWiz's logs of the current session. The form shows each item with a preview, and you can uncheck anything you do not want to share.
+
+JavaWiz keeps its logs on your computer in the folder `.javawiz` in your home folder, one file per day for the backend, the Visual Studio Code extension, and the IntelliJ plugin. They contain your Java and operating-system details, your user folder path, the beginning of the programs you ran, and text you typed into the console. They contain no environment variables. The IntelliJ plugin also unpacks its program files into the subfolder `intellij-plugin` there.
 
 ## 📚 Research
 
@@ -186,8 +198,12 @@ This automatically builds frontend and backend, packages them and runs the plugi
 # Run all checks
 ./gradlew check
 
-# Run the backend suite on every configured JDK
+# Run the backend unit tests and integration tests on every configured JDK
 ./gradlew :backend:testAll
+
+# Run only the backend unit tests or only the integration tests, on the default JDK
+./gradlew :backend:test
+./gradlew :backend:integrationTest
 
 # Run the IntelliJ plugin tests
 ./gradlew :intellij-plugin:test

@@ -278,15 +278,33 @@ class JavaWizProjectService(private val project: Project) : Disposable {
   // starts the JavaWiz components and refreshes the frontend
   private fun runJavaWiz(callback: () -> Unit = {}) {
     ApplicationManager.getApplication().invokeAndWait {
-      startComponent(communication, communicationPort) ?: callback()
-      startComponent(debugger, debuggerPort) ?: callback()
-      startComponent(frontend, frontendPort) ?: callback()
+      startComponents(listOf(communication to communicationPort, debugger to debuggerPort, frontend to frontendPort))
     }
     callback()
   }
 
-  private fun startComponent(component: Component, port: Int): Boolean? {
-    component.start(port)
+  /**
+   * Starts the session's [parts] (each a component with its port) one after the other and returns
+   * whether all of them became ready.
+   *
+   * It stops at the first part that fails: [startComponent] has then already ended the session, and
+   * the later parts would only start without the parts they connect to, possibly with port `-1`,
+   * and block the UI thread for another timeout each.
+   */
+  internal fun startComponents(parts: List<Pair<Component, Int>>): Boolean =
+    parts.all { (component, port) -> startComponent(component, port) }
+
+  /**
+   * Starts [component] on [port] and waits until it is ready, at most `timeoutDurationMs`.
+   * Returns `false` and ends the session when the part cannot be started or is not ready in time.
+   */
+  private fun startComponent(component: Component, port: Int): Boolean {
+    if (!component.start(port)) {
+      project.service<LoggerProjectService>()
+        .log(LogSource.PLUGIN, "[ERROR] ${component.javaClass.simpleName} could not be started.")
+      endDebug()
+      return false
+    }
     try {
       component.readyFuture.get(Globals.Props.TIMEOUT_DURATION_MS, TimeUnit.MILLISECONDS)
       project.service<LoggerProjectService>()
@@ -296,7 +314,7 @@ class JavaWizProjectService(private val project: Project) : Disposable {
       project.service<LoggerProjectService>()
         .log(LogSource.PLUGIN, "[ERROR] ${component.javaClass.simpleName} could not be started in time: $e")
       endDebug()
-      return null
+      return false
     }
   }
 

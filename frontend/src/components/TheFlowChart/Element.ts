@@ -1,7 +1,6 @@
 import { textHeight, textWidth } from '@/components/TheFlowChart/Font'
 import { BoundingBox } from './size'
-
-const TRUE_CASE_LEFT = 'trueCaseLeft'
+import { useSettingsStore } from '@/store/SettingsStore'
 
 /**
  * rendering constants
@@ -36,9 +35,14 @@ export const ELEMENT = {
         THROW: 18
       }
     },
-    // Number.MAX_VALUE means "no width limit": statements show their full code text.
-    // The "Use width limit" option in the Flowchart View settings switches to a 150-pixel limit.
-    maxWidth: Number.MAX_VALUE,
+    /**
+     * Widest statement text in pixels, from the Flowchart View settings. Number.MAX_VALUE means "no width limit":
+     * statements show their full code text.
+     */
+    get maxWidth (): number {
+      const { useWidthLimit, widthLimit } = useSettingsStore().flowchart
+      return useWidthLimit ? Math.max(widthLimit, 10) : Number.MAX_VALUE // at least 10 pixels
+    },
     fontSize: 12
   },
   Block: {
@@ -92,10 +96,7 @@ export const ELEMENT = {
   },
   IfStatement: {
     get trueCaseLeft (): boolean {
-      return JSON.parse(localStorage.getItem(TRUE_CASE_LEFT) || 'true') as boolean
-    },
-    set trueCaseLeft (val: boolean) {
-      localStorage.setItem(TRUE_CASE_LEFT, JSON.stringify(val))
+      return useSettingsStore().flowchart.trueCaseLeft
     },
     emptyBlock: {
       width: 30,

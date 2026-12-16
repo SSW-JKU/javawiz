@@ -5,13 +5,15 @@ import { HeapObject } from '@/dto/TraceState'
 import { getTreeNodeBoxCoordinates, joinFieldTexts } from './node-utils'
 import { childLineAttributes, getChildFieldPointerCoordinates, updateChildFieldPointerAttributes } from './child-field-pointer-utils'
 import { getPointerCoordinates, getPointerLength, getPointerTextWidth, getPointerTextXOffset } from './pointer-utils'
-import { DEFINITIONS } from '@/helpers/SvgDefinitions'
+import { DEFINITIONS, pointerMarker } from '@/helpers/SvgDefinitions'
 import { SVG } from '../constants'
 import { blendInAnimation, blendOutAnimation } from '../animations'
 import { getPointerDescription } from '../description-utils'
 import { isFieldChanged } from '../data-structure-graph-node-utils'
+import { isNewNode } from '../changed-style'
 import { HoverSynchronizer } from '@/hover/HoverSynchronizer'
-import { HoverHeapObject, HoverInfo } from '@/hover/types'
+import type { HighlightInfo, HoverHeapObject } from '@/hover/types'
+import { highlightedElements, hoveredElements } from '@/hover/highlights'
 import { createHoverField } from '@/hover/hoverinfo-builder'
 import { createRootVariableHover, idOfOwningHeapObject, isField } from '../pointer-hover'
 import { getTreeNodeHoverInfo, isHighlighted, isHighlightedChildFieldPointer, isHighlightedRef, onHover } from './hover'
@@ -94,23 +96,22 @@ export function appendTreeNodeBoxFieldRects (
 
   textGroup.selectAll(`.${HTML.classes.nodes.field}`)
     .on('mouseenter', (_event, d) => {
-      const hoverInfos = getTreeNodeHoverInfo((d as any).traceElement as HeapObject, 0)
-      HoverSynchronizer.hover(hoverInfos)
+      onHover(getTreeNodeHoverInfo((d as any).traceElement as HeapObject, 0))
     })
     .on('mouseleave', () => HoverSynchronizer.clear())
 
   // Typing the selection lets D3 type `d` as the tree node box the field belongs to.
   textGroup.selectAll<SVGForeignObjectElement, TreeNodeBox>(`#${HTML.ids.nodes.leftField}`)
     .on('mouseenter', (_event, d) => {
-      const hoverInfos = getTreeNodeHoverInfo(d.dataStructureGraphNode!.traceElement as HeapObject, 1)
-      onHover(hoverInfos)
+      const hovered = getTreeNodeHoverInfo(d.dataStructureGraphNode!.traceElement as HeapObject, 1)
+      onHover(hovered)
     })
     .on('mouseleave', () => HoverSynchronizer.clear())
 
   textGroup.selectAll<SVGForeignObjectElement, TreeNodeBox>(`#${HTML.ids.nodes.rightField}`)
     .on('mouseenter', (_event, d) => {
-      const hoverInfos = getTreeNodeHoverInfo(d.dataStructureGraphNode!.traceElement as HeapObject, 2)
-      onHover(hoverInfos)
+      const hovered = getTreeNodeHoverInfo(d.dataStructureGraphNode!.traceElement as HeapObject, 2)
+      onHover(hovered)
     })
     .on('mouseleave', () => HoverSynchronizer.clear())
 }
@@ -119,8 +120,12 @@ export function drawTreeNodeBoxes (
   svg: Selection<BaseType, unknown, HTMLElement, any>,
   treeNodeBoxes: TreeNodeBox[],
   component: { leftName: string, rightName: string },
-  hoveredInfos: HoverInfo[]
+  highlights: readonly HighlightInfo[]
 ) {
+  const highlighted = highlightedElements(highlights)
+  const hovered = hoveredElements(highlights)
+  const highlightedObjects = highlighted.filter((info): info is HoverHeapObject => info.kind === 'HeapObject')
+  const hoveredObjects = hovered.filter((info): info is HoverHeapObject => info.kind === 'HeapObject')
   svg.select(`#${HTML.ids.treeNodes}`)
     // Typing the selection lets D3 type `d` in the key function and all callbacks below as TreeNodeBox.
     .selectAll<SVGGElement, TreeNodeBox>(`.${HTML.classes.nodes.group}`)
@@ -132,7 +137,7 @@ export function drawTreeNodeBoxes (
           .attr('id', d => `${HTML.ids.prefixes.nodes}-${heapItemIdentifier(d.dataStructureGraphNode?.traceElement as HeapObject)}`)
           .attr('transform', d => `translate(${getTreeNodeBoxCoordinates(d)})`)
           .classed(HTML.classes.nodes.group, true)
-          .classed(HTML.classes.changed, true)
+          .classed(HTML.classes.changed, d => isNewNode(d.dataStructureGraphNode))
         blendInAnimation(group)
         appendTreeNodeBoxFieldRects(group, component)
         return group
@@ -140,8 +145,9 @@ export function drawTreeNodeBoxes (
       updated => {
         updated
           .style('opacity', '1')
-          .classed(HTML.classes.changed, false)
-          .classed(HTML.classes.highlighted.ref, d => isHighlightedRef(hoveredInfos.filter((info: HoverInfo): info is HoverHeapObject => info.kind === 'HeapObject'), d))
+          .classed(HTML.classes.changed, d => isNewNode(d.dataStructureGraphNode))
+          .classed(HTML.classes.highlighted.ref, d => isHighlightedRef(highlightedObjects, d))
+          .classed(HTML.classes.hovered.ref, d => isHighlightedRef(hoveredObjects, d))
           .interrupt()
           .transition()
           .duration(TRANSFORMATION.duration)
@@ -151,7 +157,8 @@ export function drawTreeNodeBoxes (
         // update fields
         joinFieldTexts(updated.select(`.${HTML.classes.nodes.textGroup}`), component)
         updated.selectAll('rect')
-          .classed(HTML.classes.highlighted.field, (d, index) => isHighlighted(hoveredInfos, d as any, index))
+          .classed(HTML.classes.highlighted.field, (d, index) => isHighlighted(highlighted, d as any, index))
+          .classed(HTML.classes.hovered.field, (d, index) => isHighlighted(hovered, d as any, index))
         // update left and right
         updated.select(`#${HTML.ids.nodes.leftField}`)
           .select('div')
@@ -172,16 +179,18 @@ export function drawTreeNodeBoxes (
 export function drawChildFieldPointers (
   svg: Selection<BaseType, unknown, HTMLElement, any>,
   childFieldPointers: ChildFieldPointer[],
-  hoveredInfos: HoverInfo[]
+  highlights: readonly HighlightInfo[]
 ) {
+  const highlighted = highlightedElements(highlights)
+  const hovered = hoveredElements(highlights)
   svg.select(`#${HTML.ids.childPointers}`)
     // Typing the selection lets D3 type `pointer` and `d` in the key function and all callbacks below as ChildFieldPointer.
     .selectAll<SVGGElement, ChildFieldPointer>('g')
     .data(childFieldPointers, pointer =>
       (pointer.sourceTreeNodeBox.dataStructureGraphNode!.traceElement as HeapObject).id * (pointer.side === 'left' ? -1 : 1))
     .on('mouseenter', (_event, pointer) => {
-      const hoverInfos = getTreeNodeHoverInfo(pointer.sourceTreeNodeBox.dataStructureGraphNode!.traceElement as HeapObject, pointer.side === 'left' ? 1 : 2)
-      onHover(hoverInfos)
+      const hovered = getTreeNodeHoverInfo(pointer.sourceTreeNodeBox.dataStructureGraphNode!.traceElement as HeapObject, pointer.side === 'left' ? 1 : 2)
+      onHover(hovered)
     })
     .on('mouseleave', () => HoverSynchronizer.clear())
     .join(
@@ -189,21 +198,29 @@ export function drawChildFieldPointers (
         const group = entered.append('g')
           // Not an object field identifier: a child field pointer only knows its side (`left`/`right`), not the field name.
           .attr('id', d => `${HTML.ids.prefixes.child}-${(d.sourceTreeNodeBox.dataStructureGraphNode?.traceElement as HeapObject).id}-${d.side}`)
-          .classed(HTML.classes.changed, true)
+          .classed(HTML.classes.changed, d => d.changed)
           .attr('transform', d => `translate(${getChildFieldPointerCoordinates(d)})`)
         blendInAnimation(group)
         // normal pointer line, always visible
         const line = group.append('line')
         childLineAttributes(line)
         line.attr('id', HTML.ids.pointers.line)
-          .attr('marker-start', d => isHighlightedChildFieldPointer(hoveredInfos, d) ? DEFINITIONS.urls.highlightedDot : DEFINITIONS.urls.redDot)
+          .attr('marker-start', d => pointerMarker(
+            'Dot',
+            isHighlightedChildFieldPointer(hovered, d),
+            isHighlightedChildFieldPointer(highlighted, d),
+            d.changed ? DEFINITIONS.urls.redDot : DEFINITIONS.urls.dot
+          ))
         // arrow line, only visible when not null
         const arrowLine = group.append('line')
         childLineAttributes(arrowLine)
         arrowLine.attr('id', HTML.ids.pointers.arrowLine)
-          .attr('marker-end', d => isHighlightedChildFieldPointer(hoveredInfos, d)
-            ? DEFINITIONS.urls.highlightedArrow
-            : DEFINITIONS.urls.redArrow)
+          .attr('marker-end', d => pointerMarker(
+            'Arrow',
+            isHighlightedChildFieldPointer(hovered, d),
+            isHighlightedChildFieldPointer(highlighted, d),
+            d.changed ? DEFINITIONS.urls.redArrow : DEFINITIONS.urls.arrow
+          ))
           .style('opacity', d => d.targetTreeNodeBox.dataStructureGraphNode ? '1' : '0')
         // null line, only visible when null
         group.append('line')
@@ -219,7 +236,8 @@ export function drawChildFieldPointers (
         // update group position
         const toReturn = updated
           .classed(HTML.classes.changed, d => d.changed)
-          .classed(HTML.classes.highlighted.pointer, d => isHighlightedChildFieldPointer(hoveredInfos, d))
+          .classed(HTML.classes.highlighted.pointer, d => isHighlightedChildFieldPointer(highlighted, d))
+          .classed(HTML.classes.hovered.pointer, d => isHighlightedChildFieldPointer(hovered, d))
           .style('opacity', '1')
           .interrupt()
           .transition()
@@ -229,19 +247,21 @@ export function drawChildFieldPointers (
           .selection()
         // update pointer line
         const pointerLine = updated.select(`#${HTML.ids.pointers.line}`)
-          .attr('marker-start', d => isHighlightedChildFieldPointer(hoveredInfos, d)
-            ? DEFINITIONS.urls.highlightedDot
-            : d.changed
-              ? DEFINITIONS.urls.redDot
-              : DEFINITIONS.urls.dot)
+          .attr('marker-start', d => pointerMarker(
+            'Dot',
+            isHighlightedChildFieldPointer(hovered, d),
+            isHighlightedChildFieldPointer(highlighted, d),
+            d.changed ? DEFINITIONS.urls.redDot : DEFINITIONS.urls.dot
+          ))
         updateChildFieldPointerAttributes(pointerLine)
         // update arrow line
         const arrowLine = updated.select(`#${HTML.ids.pointers.arrowLine}`)
-          .attr('marker-end', d => isHighlightedChildFieldPointer(hoveredInfos, d)
-            ? DEFINITIONS.urls.highlightedArrow
-            : d.changed
-              ? DEFINITIONS.urls.redArrow
-              : DEFINITIONS.urls.arrow)
+          .attr('marker-end', d => pointerMarker(
+            'Arrow',
+            isHighlightedChildFieldPointer(hovered, d),
+            isHighlightedChildFieldPointer(highlighted, d),
+            d.changed ? DEFINITIONS.urls.redArrow : DEFINITIONS.urls.arrow
+          ))
         updateChildFieldPointerAttributes(arrowLine)
           .style('opacity', d => d.targetTreeNodeBox.dataStructureGraphNode ? '1' : '0')
         // update null line
@@ -259,8 +279,10 @@ export function drawChildFieldPointers (
 export function drawVariablePointers (
   svg: Selection<BaseType, unknown, HTMLElement, any>,
   variableToTreeNodePointers: VariableToTreeNodePointer[],
-  hoveredInfos: HoverInfo[]
+  highlights: readonly HighlightInfo[]
 ) {
+  const highlighted = highlightedElements(highlights)
+  const hovered = hoveredElements(highlights)
   // count how many pointers point to each node
   const pointerSpacingByTargetTreeNodeBox = new Map<TreeNodeBox, { count: number, distance: number }>()
   variableToTreeNodePointers.forEach(pointer => {
@@ -289,19 +311,17 @@ export function drawVariablePointers (
             const node = pointer.targetTreeNodeBox?.dataStructureGraphNode
             const currNode = node?.traceElement as HeapObject
 
-            const hoverInfos = getTreeNodeHoverInfo(currNode)
-
-            if (currNode) {
-              // add the hovered pointer: a field of the tree object or a variable
-              hoverInfos.push(isField(pointer.sourceDataStructureGraphNode)
+            // the hovered pointer: a field of the tree object or a variable
+            const hovered = !currNode
+              ? undefined
+              : isField(pointer.sourceDataStructureGraphNode)
                 ? createHoverField(idOfOwningHeapObject(pointer.sourceDataStructureGraphNode), pointer.name, currNode.id)
-                : createRootVariableHover(pointer.sourceDataStructureGraphNode, currNode.id))
-            }
+                : createRootVariableHover(pointer.sourceDataStructureGraphNode, currNode.id)
 
-            onHover(hoverInfos)
+            onHover(hovered)
           })
           .on('mouseleave', () => HoverSynchronizer.clear())
-          .classed(HTML.classes.changed, true)
+          .classed(HTML.classes.changed, d => d.changed)
           .attr('transform', d => `translate(${getPointerCoordinates(d, pointerSpacingByTargetTreeNodeBox)})`)
           .attr('id', d => `${HTML.ids.prefixes.pointer}-${d.sourceVariableIdentifier}`)
         blendInAnimation(group)
@@ -312,7 +332,7 @@ export function drawVariablePointers (
           .attr('x2', 0)
           .attr('y1', 0)
           .attr('y2', 0)
-          .attr('marker-start', d => isHighlighted(hoveredInfos, d) ? DEFINITIONS.urls.highlightedDot : DEFINITIONS.urls.redDot)
+          .attr('marker-start', d => pointerMarker('Dot', isHighlighted(hovered, d), isHighlighted(highlighted, d), d.changed ? DEFINITIONS.urls.redDot : DEFINITIONS.urls.dot))
         // arrow line, only visible when not null
         group.append('line')
           .attr('id', HTML.ids.pointers.arrowLine)
@@ -320,7 +340,7 @@ export function drawVariablePointers (
           .attr('x2', 0)
           .attr('y1', 0)
           .attr('y2', 0)
-          .attr('marker-end', d => isHighlighted(hoveredInfos, d) ? DEFINITIONS.urls.highlightedArrow : DEFINITIONS.urls.redArrow)
+          .attr('marker-end', d => pointerMarker('Arrow', isHighlighted(hovered, d), isHighlighted(highlighted, d), d.changed ? DEFINITIONS.urls.redArrow : DEFINITIONS.urls.arrow))
           .style('opacity', d => d.isNull ? '0' : '1')
         // pointer name
         group.append('foreignObject')
@@ -348,7 +368,8 @@ export function drawVariablePointers (
         // update group position
         const toReturn = updated
           .classed(HTML.classes.changed, d => d.changed)
-          .classed(HTML.classes.highlighted.pointer, d => isHighlighted(hoveredInfos, d))
+          .classed(HTML.classes.highlighted.pointer, d => isHighlighted(highlighted, d))
+          .classed(HTML.classes.hovered.pointer, d => isHighlighted(hovered, d))
           .style('opacity', '1')
           .interrupt()
           .transition()
@@ -358,14 +379,14 @@ export function drawVariablePointers (
           .selection()
         // reset marker for pointer line and update length
         updated.select(`#${HTML.ids.pointers.line}`)
-          .attr('marker-start', d => isHighlighted(hoveredInfos, d) ? DEFINITIONS.urls.highlightedDot : d.changed ? DEFINITIONS.urls.redDot : DEFINITIONS.urls.dot)
+          .attr('marker-start', d => pointerMarker('Dot', isHighlighted(hovered, d), isHighlighted(highlighted, d), d.changed ? DEFINITIONS.urls.redDot : DEFINITIONS.urls.dot))
           .transition()
           .duration(TRANSFORMATION.duration)
           .ease(TRANSFORMATION.ease)
           .attr('x1', d => getPointerLength(d))
         // update arrow line
         updated.select(`#${HTML.ids.pointers.arrowLine}`)
-          .attr('marker-end', d => isHighlighted(hoveredInfos, d) ? DEFINITIONS.urls.highlightedArrow : d.changed ? DEFINITIONS.urls.redArrow : DEFINITIONS.urls.arrow)
+          .attr('marker-end', d => pointerMarker('Arrow', isHighlighted(hovered, d), isHighlighted(highlighted, d), d.changed ? DEFINITIONS.urls.redArrow : DEFINITIONS.urls.arrow))
           .transition()
           .duration(TRANSFORMATION.duration)
           .ease(TRANSFORMATION.ease)

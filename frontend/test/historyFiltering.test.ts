@@ -4,6 +4,7 @@ import {
   buildFilteredHistoryStates,
   buildShownMethodFilters,
   createHistoryLookup,
+  createStaticFieldDeclarationLookup,
   findHighlightedHistoryEntries,
   getDisplayClassName,
   getStaticFieldTargets,
@@ -12,8 +13,10 @@ import {
   normalizeFilterTarget,
   parseDslFilter
 } from '../src/components/TheHistoryView/historyFiltering.ts'
+import { createHistoryFormatter } from '../src/components/TheHistoryView/historyFormatting.ts'
 import type { AbstractSyntaxTree } from '../src/dto/AbstractSyntaxTree.d.ts'
 import type { HeapItem, LocalVar, ProcessedTraceState, StackFrame, Val } from '../src/dto/TraceState.d.ts'
+import { heapMap } from './heapMap.ts'
 
 const primitive = (value: string) => ({
   kind: 'PrimitiveVal' as const,
@@ -63,14 +66,17 @@ function processedState (
     stateIndex: 0,
     localUri: 'Example.java',
     line: 1,
-    heapBeforeExecution,
+    heapBeforeExecution: heapMap(heapBeforeExecution),
     stackBeforeExecution: stackAfterExecution,
     loadedClassesBeforeExecution: [],
-    heapAfterExecution,
+    heapAfterExecution: heapMap(heapAfterExecution),
     stackAfterExecution,
     loadedClassesAfterExecution: []
   }
 }
+
+/** A step without changes, so that the tested state is not the first one, whose initial static values are listed too. */
+const firstStep = processedState([frame([])])
 
 const formatValue = (value: Val): string => {
   if (value.kind === 'PrimitiveVal') return value.vizValue
@@ -141,6 +147,8 @@ test('highlights every overload when searching for a method name', () => {
     ],
     showFieldAssignments: true,
     showArrayInitialization: false,
+    showObjectInitialization: false,
+    getStaticFieldDeclaration: () => undefined,
     isShownMethod: () => true,
     formatter: {
       formatValue,
@@ -205,6 +213,8 @@ test('pre-filters local entries and builds a highlight-entry set', () => {
     trace: [state],
     showFieldAssignments: true,
     showArrayInitialization: false,
+    showObjectInitialization: false,
+    getStaticFieldDeclaration: () => undefined,
     isShownMethod: () => true,
     formatter,
     lookup: createHistoryLookup()
@@ -219,6 +229,8 @@ test('pre-filters local entries and builds a highlight-entry set', () => {
     trace: [state],
     showFieldAssignments: true,
     showArrayInitialization: false,
+    showObjectInitialization: false,
+    getStaticFieldDeclaration: () => undefined,
     isShownMethod: () => false,
     formatter,
     lookup: createHistoryLookup()
@@ -283,6 +295,8 @@ test('pre-filters heap entries using field and array-visibility controls', () =>
     trace: [state],
     showFieldAssignments: false,
     showArrayInitialization: false,
+    showObjectInitialization: false,
+    getStaticFieldDeclaration: () => undefined,
     isShownMethod: () => true,
     formatter,
     lookup: createHistoryLookup()
@@ -293,7 +307,7 @@ test('pre-filters heap entries using field and array-visibility controls', () =>
   assert.equal(highlightedEntries.has(states[0].entries[0]), true)
 })
 
-test('builds and highlights call entries while respecting method and synthetic-object filters', () => {
+test('builds and highlights call entries while respecting method filters', () => {
   const callFrame = {
     ...frame([]),
     method: 'sort'
@@ -309,6 +323,8 @@ test('builds and highlights call entries while respecting method and synthetic-o
     trace: [initialState, callState],
     showFieldAssignments: true,
     showArrayInitialization: false,
+    showObjectInitialization: false,
+    getStaticFieldDeclaration: () => undefined,
     isShownMethod: () => true,
     formatter: {
       formatValue,
@@ -326,29 +342,6 @@ test('builds and highlights call entries while respecting method and synthetic-o
   assert.deepEqual(buildFilteredHistoryStates({
     ...options,
     isShownMethod: () => false
-  }), [])
-
-  const syntheticReceiver = {
-    kind: 'HeapObject' as const,
-    id: 1,
-    type: 'Example',
-    faked: true,
-    fields: []
-  }
-  const syntheticCallFrame = {
-    ...callFrame,
-    this: reference(1)
-  }
-  assert.deepEqual(buildFilteredHistoryStates({
-    ...options,
-    trace: [
-      initialState,
-      {
-        ...callState,
-        stackAfterExecution: [syntheticCallFrame],
-        heapAfterExecution: [syntheticReceiver]
-      }
-    ]
   }), [])
 })
 
@@ -375,6 +368,8 @@ test('filters overloaded runtime methods independently by display signature', ()
     trace: [initialState, callState(1, intCallFrame), callState(2, longCallFrame)],
     showFieldAssignments: true,
     showArrayInitialization: false,
+    showObjectInitialization: false,
+    getStaticFieldDeclaration: () => undefined,
     isShownMethod: (_className, methodSignature) => methodSignature === 'void sort (int value)',
     formatter: {
       formatValue,
@@ -386,7 +381,7 @@ test('filters overloaded runtime methods independently by display signature', ()
   assert.deepEqual(states.map(state => state.state.stateIndex), [1])
 })
 
-test('suppresses unchanged static values and renders actual static changes', () => {
+test('lists static changes and nothing for unchanged static values', () => {
   const staticFieldBefore = {
     kind: 'Var' as const,
     name: 'count',
@@ -409,13 +404,15 @@ test('suppresses unchanged static values and renders actual static changes', () 
     loadedClassesAfterExecution: [{
       kind: 'LoadedClass' as const,
       class: 'example.Counter',
-      staticFields: [staticFieldAfter]
+      staticFields: [staticFieldBefore]
     }]
   }
   const options = {
-    trace: [unchangedState],
+    trace: [firstStep, unchangedState],
     showFieldAssignments: true,
     showArrayInitialization: false,
+    showObjectInitialization: false,
+    getStaticFieldDeclaration: () => undefined,
     isShownMethod: () => true,
     formatter,
     lookup: createHistoryLookup()
@@ -436,7 +433,7 @@ test('suppresses unchanged static values and renders actual static changes', () 
   }
   const states = buildFilteredHistoryStates({
     ...options,
-    trace: [changedState]
+    trace: [firstStep, changedState]
   })
   assert.deepEqual(states[0].entries.map(entry => entry.text), ['Counter.count = 2'])
   assert.equal(
@@ -457,8 +454,8 @@ test('suppresses unchanged static values and renders actual static changes', () 
   }
   const changedReferenceState = {
     ...unchangedState,
-    heapBeforeExecution: [previousObject],
-    heapAfterExecution: [currentObject],
+    heapBeforeExecution: heapMap([previousObject]),
+    heapAfterExecution: heapMap([currentObject]),
     loadedClassesBeforeExecution: [{
       kind: 'LoadedClass' as const,
       class: 'example.Counter',
@@ -480,7 +477,7 @@ test('suppresses unchanged static values and renders actual static changes', () 
   }
   const changedReferenceEntries = buildFilteredHistoryStates({
     ...options,
-    trace: [changedReferenceState],
+    trace: [firstStep, changedReferenceState],
     formatter: {
       formatValue: value => value.kind === 'ReferenceVal' ? 'example.Value object' : formatValue(value),
       formatCall: () => ''
@@ -531,6 +528,8 @@ test('hides static fields from heap-traversal-stop classes', () => {
     trace: [state],
     showFieldAssignments: true,
     showArrayInitialization: false,
+    showObjectInitialization: false,
+    getStaticFieldDeclaration: () => undefined,
     isShownMethod: () => true,
     formatter,
     lookup: createHistoryLookup()
@@ -573,6 +572,8 @@ test('uses static-field aliases for arrays and applies the initialization toggle
     trace: [state],
     showFieldAssignments: false,
     showArrayInitialization: false,
+    showObjectInitialization: false,
+    getStaticFieldDeclaration: () => undefined,
     isShownMethod: () => true,
     formatter,
     lookup: createHistoryLookup()
@@ -644,6 +645,8 @@ test('matches static array aliases when a shorter local alias is displayed', () 
     trace: [state],
     showFieldAssignments: false,
     showArrayInitialization: false,
+    showObjectInitialization: false,
+    getStaticFieldDeclaration: () => undefined,
     isShownMethod: () => true,
     formatter,
     lookup: createHistoryLookup()
@@ -702,6 +705,8 @@ test('matches writes to a field reached through several references', () => {
     trace: [state],
     showFieldAssignments: true,
     showArrayInitialization: false,
+    showObjectInitialization: false,
+    getStaticFieldDeclaration: () => undefined,
     isShownMethod: () => true,
     formatter,
     lookup: createHistoryLookup()
@@ -757,7 +762,7 @@ test('matches nested array and method-parameter aliases', () => {
   const parameterFrame = frame([local('itemsParameter', reference(7), false)])
   const callerFrame = frame([local('holder', reference(6), false)])
   const state = processedState(
-    [parameterFrame, callerFrame],
+    [callerFrame, parameterFrame],
     [objectBefore, arrayBefore],
     [{
       ...objectBefore,
@@ -771,6 +776,8 @@ test('matches nested array and method-parameter aliases', () => {
     trace: [state],
     showFieldAssignments: false,
     showArrayInitialization: false,
+    showObjectInitialization: false,
+    getStaticFieldDeclaration: () => undefined,
     isShownMethod: () => true,
     formatter,
     lookup: createHistoryLookup()
@@ -815,6 +822,8 @@ test('keeps changed arrays visible when no source alias can be resolved', () => 
     trace: [state],
     showFieldAssignments: false,
     showArrayInitialization: false,
+    showObjectInitialization: false,
+    getStaticFieldDeclaration: () => undefined,
     isShownMethod: () => true,
     formatter,
     lookup: createHistoryLookup()
@@ -825,6 +834,73 @@ test('keeps changed arrays visible when no source alias can be resolved', () => 
     findHighlightedHistoryEntries(states, parseDslFilter('Unknown[0] = *')).has(states[0].entries[0]),
     false
   )
+})
+
+test('hides the internal array of a new String but keeps user array init steps', () => {
+  // `String text = "a"` creates a String and its internal byte array; `new int[1]` creates a user array.
+  const backingArray = {
+    kind: 'HeapArray' as const,
+    id: 6,
+    type: 'byte[]',
+    faked: false,
+    elements: [{
+      kind: 'HeapArrayElementVar' as const,
+      arrayId: 6,
+      type: 'byte',
+      value: primitive('97'),
+      index: 0,
+      changed: true
+    }]
+  }
+  const heapString = {
+    kind: 'HeapString' as const,
+    id: 5,
+    type: 'java.lang.String',
+    faked: false,
+    string: 'a',
+    vizString: 'a',
+    charArr: {
+      kind: 'Var' as const,
+      name: 'value',
+      type: 'byte[]',
+      value: reference(6),
+      changed: true,
+      class: 'java.lang.String'
+    }
+  }
+  const userArray = {
+    kind: 'HeapArray' as const,
+    id: 7,
+    type: 'int[]',
+    faked: false,
+    elements: [{
+      kind: 'HeapArrayElementVar' as const,
+      arrayId: 7,
+      type: 'int',
+      value: primitive('0'),
+      index: 0,
+      changed: true
+    }]
+  }
+  const state = processedState(
+    [frame([local('text', reference(5), true), local('numbers', reference(7), true)])],
+    [],
+    [heapString, backingArray, userArray]
+  )
+  const states = buildFilteredHistoryStates({
+    trace: [state],
+    showFieldAssignments: true,
+    showArrayInitialization: true,
+    isShownMethod: () => true,
+    formatter,
+    lookup: createHistoryLookup()
+  })
+
+  assert.deepEqual(states[0].entries.map(entry => entry.text), [
+    'text = reference 5',
+    'numbers = reference 7',
+    'numbers[0] = 0'
+  ])
 })
 
 test('clears state-index alias caches before reusing indexes for a new trace', () => {
@@ -847,11 +923,11 @@ test('clears state-index alias caches before reusing indexes for a new trace', (
     [],
     [firstObject]
   )
-  const secondState = processedState(
-    [frame([local('second', reference(2), false)])],
-    [],
-    [secondObject]
-  )
+  // Nothing refers to the second object before execution, so the stale alias index after execution is the only source.
+  const secondState = {
+    ...processedState([frame([local('second', reference(2), false)])], [], [secondObject]),
+    stackBeforeExecution: []
+  }
   const lookup = createHistoryLookup()
 
   assert.equal(lookup.getDisplayName(1, firstState), 'first')
@@ -859,4 +935,323 @@ test('clears state-index alias caches before reusing indexes for a new trace', (
 
   lookup.clear()
   assert.equal(lookup.getDisplayName(2, secondState), 'second')
+})
+
+test('writes nested classes as in the source code and matches both spellings in filters', () => {
+  assert.equal(getDisplayClassName('HelloWorld$Counter'), 'HelloWorld.Counter')
+  assert.equal(getDisplayClassName('pkg.Outer$Counter'), 'Outer.Counter')
+  const targets = getStaticFieldTargets('HelloWorld$Counter', 'count')
+  assert.ok(targets.includes('HelloWorld$Counter.count'))
+  assert.ok(targets.includes('HelloWorld.Counter.count'))
+
+  const staticField = {
+    kind: 'Var' as const,
+    name: 'count',
+    type: 'int',
+    value: primitive('1'),
+    changed: false,
+    class: 'HelloWorld$Counter'
+  }
+  const changedState = {
+    ...processedState([frame([])]),
+    loadedClassesBeforeExecution: [{
+      kind: 'LoadedClass' as const,
+      class: 'HelloWorld$Counter',
+      staticFields: [staticField]
+    }],
+    loadedClassesAfterExecution: [{
+      kind: 'LoadedClass' as const,
+      class: 'HelloWorld$Counter',
+      staticFields: [{ ...staticField, value: primitive('5'), changed: true }]
+    }]
+  }
+  const states = buildFilteredHistoryStates({
+    trace: [firstStep, changedState],
+    showFieldAssignments: true,
+    showArrayInitialization: false,
+    showObjectInitialization: false,
+    getStaticFieldDeclaration: () => undefined,
+    isShownMethod: () => true,
+    formatter,
+    lookup: createHistoryLookup()
+  })
+
+  assert.deepEqual(states[0].entries.map(entry => entry.text), ['HelloWorld.Counter.count = 5'])
+  for (const filter of ['HelloWorld$Counter.count = 5', 'HelloWorld.Counter.count = 5']) {
+    assert.equal(
+      findHighlightedHistoryEntries(states, parseDslFilter(filter)).has(states[0].entries[0]),
+      true,
+      filter
+    )
+  }
+})
+
+test('writes entries reached through a static field of a nested class as in the source code', () => {
+  const arrayBefore = {
+    kind: 'HeapArray' as const,
+    id: 4,
+    type: 'int[]',
+    faked: false,
+    elements: [{
+      kind: 'HeapArrayElementVar' as const,
+      arrayId: 4,
+      type: 'int',
+      value: primitive('0'),
+      index: 0,
+      changed: false
+    }]
+  }
+  const arrayAfter = {
+    ...arrayBefore,
+    elements: [{ ...arrayBefore.elements[0], value: primitive('5'), changed: true }]
+  }
+  const counterClass = {
+    kind: 'LoadedClass' as const,
+    class: 'HelloWorld$Counter',
+    staticFields: [{
+      kind: 'Var' as const,
+      name: 'arr',
+      type: 'int[]',
+      value: reference(4),
+      changed: false,
+      class: 'HelloWorld$Counter'
+    }]
+  }
+  const state = {
+    ...processedState([], [arrayBefore], [arrayAfter]),
+    loadedClassesBeforeExecution: [counterClass],
+    loadedClassesAfterExecution: [counterClass]
+  }
+  const states = buildFilteredHistoryStates({
+    trace: [firstStep, state],
+    showFieldAssignments: true,
+    showArrayInitialization: true,
+    isShownMethod: () => true,
+    formatter,
+    lookup: createHistoryLookup()
+  })
+
+  assert.deepEqual(states[0].entries.map(entry => entry.text), ['HelloWorld.Counter.arr[0] = 5'])
+  for (const filter of ['HelloWorld$Counter.arr[0] = 5', 'HelloWorld.Counter.arr[0] = 5']) {
+    assert.equal(
+      findHighlightedHistoryEntries(states, parseDslFilter(filter)).has(states[0].entries[0]),
+      true,
+      filter
+    )
+  }
+})
+
+test('labels shown methods of nested classes as in the source code and keeps the JVM name as key', () => {
+  const asts = [{
+    file: {
+      classes: [{
+        name: 'HelloWorld$Node',
+        methods: [{ name: 'get', signature: 'int get ()' }]
+      }]
+    }
+  }] as unknown as AbstractSyntaxTree[]
+
+  assert.deepEqual(buildShownMethodFilters(asts, []), [
+    { key: 'HelloWorld$Node.int get ()', shown: true, label: 'HelloWorld.Node.int get ()' }
+  ])
+})
+
+/**
+ * The processed trace of `Node node = new Node(5);` in `main`, as stepping into the one-line constructor
+ * `Node(int value) { this.value = value; }` records it. Step 0 enters the constructor and creates the object with
+ * the default value 0; step 1 assigns 5 and returns, so the object is kept as `faked` because no variable refers
+ * to it yet; step 2 stores it in `node`. `constructorStep` is the index of the first step; with 1, the trace starts
+ * with one step in `main` before the constructor call.
+ */
+function constructorTrace (constructorStep: number): ProcessedTraceState[] {
+  const nodeField = (value: string, changed: boolean, faked = false) => ({
+    kind: 'HeapObject' as const,
+    id: 7,
+    type: 'HelloWorld$Node',
+    faked,
+    fields: [{ kind: 'Var' as const, name: 'value', type: 'int', value: primitive(value), changed, heapObjectId: 7 }]
+  })
+  const mainFrame = (localVariables: LocalVar[] = []): StackFrame => ({
+    ...frame(localVariables),
+    class: 'HelloWorld',
+    method: 'main',
+    displaySignature: 'main(String[])'
+  })
+  const constructorFrame: StackFrame = {
+    ...frame([{ ...local('value', primitive('5'), true), type: 'int', class: 'HelloWorld$Node', method: '<init>' }]),
+    class: 'HelloWorld$Node',
+    method: '<init>',
+    displaySignature: 'Node(int)',
+    this: reference(7)
+  }
+  const nodeLocal = (changed: boolean) => ({ ...local('node', reference(7), changed), type: 'HelloWorld$Node' })
+  const step = (
+    stackBeforeExecution: StackFrame[],
+    stackAfterExecution: StackFrame[],
+    heapBeforeExecution: HeapItem[],
+    heapAfterExecution: HeapItem[]
+  ): ProcessedTraceState => ({
+    ...processedState(stackAfterExecution, heapBeforeExecution, heapAfterExecution),
+    stackBeforeExecution
+  })
+
+  const steps = [
+    step([mainFrame()], [mainFrame(), constructorFrame], [], [nodeField('0', true)]),
+    step([mainFrame(), constructorFrame], [mainFrame()], [nodeField('0', true)], [nodeField('5', true, true)]),
+    step([mainFrame()], [mainFrame([nodeLocal(true)])], [nodeField('5', true, true)], [nodeField('5', false)])
+  ]
+  const before = constructorStep === 0 ? [] : [step([mainFrame()], [mainFrame()], [], [])]
+  return [...before, ...steps].map((state, stateIndex) => ({ ...state, stateIndex }))
+}
+
+function buildConstructorHistory (trace: ProcessedTraceState[], showObjectInitialization = false) {
+  return buildFilteredHistoryStates({
+    trace,
+    showFieldAssignments: true,
+    showArrayInitialization: false,
+    showObjectInitialization,
+    getStaticFieldDeclaration: () => undefined,
+    isShownMethod: () => true,
+    formatter: createHistoryFormatter(trace),
+    lookup: createHistoryLookup()
+  })
+}
+
+test('lists the constructor call, the value the constructor assigns, and the new object with its arguments', () => {
+  const states = buildConstructorHistory(constructorTrace(0))
+
+  assert.deepEqual(states.map(state => state.entries.map(entry => entry.text)), [
+    ['Constructor: new HelloWorld.Node(value=5)'],
+    ['this.value = 5'],
+    ['node = HelloWorld.Node(5)']
+  ])
+  const assignment = states[1].entries[0]
+  for (const filter of ['this.value = 5', 'HelloWorld.Node.value = 5', 'this<HelloWorld.Node>.value = 5']) {
+    assert.equal(findHighlightedHistoryEntries(states, parseDslFilter(filter)).has(assignment), true, filter)
+  }
+})
+
+test('lists no default field value for a constructor called after the first step', () => {
+  const states = buildConstructorHistory(constructorTrace(1))
+
+  assert.deepEqual(states.map(state => state.entries.map(entry => entry.text)), [
+    ['Constructor: new HelloWorld.Node(value=5)'],
+    ['this.value = 5'],
+    ['node = HelloWorld.Node(5)']
+  ])
+})
+
+// JW-917: "Show Object Init Steps" lists the default values of a new object's fields below the constructor call.
+
+test('lists the default field values of a new object, indented below the constructor call, when object init steps are shown', () => {
+  const states = buildConstructorHistory(constructorTrace(0), true)
+
+  assert.deepEqual(states.map(state => state.entries.map(entry => [entry.text, entry.extraIndent])), [
+    [['Constructor: new HelloWorld.Node(value=5)', 0], ['this.value = 0', 1]],
+    [['this.value = 5', 0]],
+    [['node = HelloWorld.Node(5)', 0]]
+  ])
+  const defaultValue = states[0].entries[1]
+  assert.equal(findHighlightedHistoryEntries(states, parseDslFilter('this.value = 0')).has(defaultValue), true)
+})
+
+test('lists no default field values when field assignments are hidden, even with object init steps shown', () => {
+  const trace = constructorTrace(0)
+  const states = buildFilteredHistoryStates({
+    trace,
+    showFieldAssignments: false,
+    showArrayInitialization: false,
+    showObjectInitialization: true,
+    getStaticFieldDeclaration: () => undefined,
+    isShownMethod: () => true,
+    formatter: createHistoryFormatter(trace),
+    lookup: createHistoryLookup()
+  })
+
+  assert.deepEqual(states.map(state => state.entries.map(entry => entry.text)), [
+    ['Constructor: new HelloWorld.Node(value=5)'],
+    ['node = HelloWorld.Node(5)']
+  ])
+})
+
+// JW-922: a double write whose display text is shortened to the same `0.300000…` is still a write.
+
+test('lists a field write whose shortened display text equals the previous one', () => {
+  const box = (value: string, changed: boolean) => ({
+    kind: 'HeapObject' as const,
+    id: 4,
+    type: 'HelloWorld$Box',
+    faked: false,
+    fields: [{
+      kind: 'Var' as const,
+      name: 'd',
+      type: 'double',
+      value: { ...primitive(value), vizValue: '0.300000…' },
+      changed,
+      heapObjectId: 4
+    }]
+  })
+  const boxLocal = { ...local('b', reference(4), false), type: 'HelloWorld$Box' }
+  const trace = [processedState([frame([boxLocal])], [box('0.30000000000000004', false)], [box('0.3000000000000001', true)])]
+  const states = buildFilteredHistoryStates({
+    trace,
+    showFieldAssignments: true,
+    showArrayInitialization: false,
+    showObjectInitialization: false,
+    getStaticFieldDeclaration: () => undefined,
+    isShownMethod: () => true,
+    formatter,
+    lookup: createHistoryLookup()
+  })
+
+  assert.deepEqual(states.map(state => state.entries.map(entry => entry.text)), [['b.d = 0.300000…']])
+})
+
+// JW-922: the first step lists the initial value of every static field at its declaration line.
+
+test('lists the initial static values at their declarations before the entries of the first step', () => {
+  const counterClass = (value: string, changed: boolean, isHeapTraversalStop = false, className = 'HelloWorld') => ({
+    kind: 'LoadedClass' as const,
+    class: className,
+    staticFields: [{ kind: 'Var' as const, name: 'counter', type: 'int', value: primitive(value), changed, class: className }],
+    isHeapTraversalStop,
+    isJavaDataStructure: false,
+    hasCollectedFields: true
+  })
+  const first = {
+    ...processedState([frame([local('x', primitive('1'), true)])]),
+    loadedClassesBeforeExecution: [counterClass('5', false), counterClass('7', false, true, 'java.util.Cache')],
+    loadedClassesAfterExecution: [counterClass('5', false), counterClass('7', false, true, 'java.util.Cache')]
+  }
+  const options = {
+    trace: [first],
+    showFieldAssignments: true,
+    showArrayInitialization: false,
+    showObjectInitialization: false,
+    getStaticFieldDeclaration: (className: string, fieldName: string) =>
+      className === 'HelloWorld' && fieldName === 'counter' ? { localUri: 'HelloWorld.java', line: 2 } : undefined,
+    isShownMethod: () => true,
+    formatter,
+    lookup: createHistoryLookup()
+  }
+  const states = buildFilteredHistoryStates(options)
+
+  assert.deepEqual(states[0].entries.map(entry => [entry.text, entry.location]), [
+    ['HelloWorld.counter = 5', { localUri: 'HelloWorld.java', line: 2 }],
+    ['x = 1', undefined]
+  ])
+  assert.equal(findHighlightedHistoryEntries(states, parseDslFilter('HelloWorld.counter = 5')).has(states[0].entries[0]), true)
+  assert.deepEqual(buildFilteredHistoryStates({ ...options, showFieldAssignments: false })[0].entries.map(entry => entry.text), ['x = 1'])
+})
+
+test('finds the declaration of a static field by the JVM class name', () => {
+  const asts = [{
+    localFileUri: 'HelloWorld.java',
+    file: { classes: [{ name: 'HelloWorld$Node', staticFieldLines: { count: 4 } }] }
+  }] as unknown as AbstractSyntaxTree[]
+  const lookup = createStaticFieldDeclarationLookup(asts)
+
+  assert.deepEqual(lookup('HelloWorld$Node', 'count'), { localUri: 'HelloWorld.java', line: 4 })
+  assert.equal(lookup('HelloWorld$Node', 'other'), undefined)
+  assert.equal(lookup('HelloWorld', 'count'), undefined)
 })

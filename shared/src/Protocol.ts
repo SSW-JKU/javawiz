@@ -1,4 +1,4 @@
-export type FrontendToExtensionMessage = HighlightLine | HoverLine | GetFileContents | ConsoleEnabled | ChangeConsoleHistory | Notification | CompileError
+export type FrontendToExtensionMessage = HighlightLine | HoverLine | GetFileContents | GetDiagnostics | ConsoleEnabled | ChangeConsoleHistory | Notification | CompileError
 
 interface HighlightLine {
 	readonly kind: 'highlightLine'
@@ -14,6 +14,11 @@ interface HoverLine {
 
 interface GetFileContents {
 	readonly kind: 'getFileContents'
+}
+
+/** Asks the IDE integration for its version and log of the current session, for bug reports. */
+interface GetDiagnostics {
+	readonly kind: 'getDiagnostics'
 }
 
 interface ConsoleEnabled {
@@ -54,7 +59,7 @@ interface ConsoleInput {
 
 
 
-export type ExtensionResponseData = EmptyResponseData | GetFileContentsResponseData
+export type ExtensionResponseData = EmptyResponseData | GetFileContentsResponseData | GetDiagnosticsResponseData
 
 export interface Response {
 	readonly message: FrontendToExtensionMessage | ExtensionToFrontendMessage
@@ -77,4 +82,16 @@ export interface GetFileContentsResponseData {
 	/** Patterns for Java data structures whose fields are collected despite being heap-traversal stops. */
 	readonly dataStructurePatterns: string[] | undefined
 	readonly openEditorLocalUri: string | undefined
+}
+
+export interface GetDiagnosticsResponseData {
+	/** Which integration answered; the bug report names the log file after it. */
+	readonly integration: 'vscode-extension' | 'intellij-plugin'
+	/** The IDE's name, for example "Visual Studio Code" or "IntelliJ IDEA". */
+	readonly ide: string
+	readonly ideVersion: string
+	/** The version of the JavaWiz extension or plugin. */
+	readonly extensionVersion: string
+	/** The extension's or plugin's log of the current IDE session, shortened like the backend logs. */
+	readonly log: string
 }

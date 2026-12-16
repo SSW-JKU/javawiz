@@ -12,6 +12,7 @@ import at.jku.ssw.wsdebug.debugger.vm.VirtualMachine.Companion.DATA_STRUCTURE_CL
 import at.jku.ssw.wsdebug.debugger.vm.VirtualMachine.Companion.INTERNAL_CLASS_PATTERNS
 import at.jku.ssw.wsdebug.debugger.vm.jdi.JDIVirtualMachine
 import at.jku.ssw.wsdebug.identEachLine
+import at.jku.ssw.wsdebug.logging.BackendLogFiles
 import at.jku.ssw.wsdebug.outerClassMatchesOuterClassPattern
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
@@ -81,6 +82,10 @@ private fun processRequest(request: Request): Response? {
             }
         }
 
+        is Diagnostics -> {
+            return DiagnosticsResponse(request, DiagnosticsData(BackendLogFiles.readStdout(), BackendLogFiles.readStderr()))
+        }
+
         is Input -> {
             latestDebugger?.let { debugger ->
                 // either continue the last uncompleted request, or if no uncompleted request exists make a single step into
@@ -144,6 +149,8 @@ private fun handleCompileRequest(request: Compile): Response {
         timing.add("collect compilation units: ${timing.elapsed(tCollectUnits)}ms (${allUnits.size} units)")
         timing.closeBlock("(${allUnits.size} units)")
 
+        duplicateClassMessage(allUnits)?.let { return CompileFailResponse(request, it) }
+
         // Classes marked as "excludeFromStepping" are not modified, i.e., we do not track their boolean condition evaluations and their array accesses.
         val tPartition = timing.now()
         val (internalCompilationUnits, compilationUnits) = allUnits.partition { cu -> isInternal(cu, excludeFromSteppingPatterns) }
@@ -173,11 +180,15 @@ private fun handleCompileRequest(request: Compile): Response {
         val operationIdAllocator = OperationIdAllocator()
         timing.openBlock("instrumentation")
         val sourcePositions = treesInstance.sourcePositions
-        val parseInfos = compilationUnits.mapNotNull {
-            modifyAndComputeParseInfos(it, callFixup, timing, sourcePositions, operationIdAllocator)
+        val parseInfos = mutableListOf<ParseInfo>()
+        // Files that do not compile together with the others are left out of the program; the frontend warns about them.
+        val skippedFiles = mutableListOf<String>()
+        compilationUnits.forEach {
+            val parseInfo = modifyAndComputeParseInfos(it, callFixup, timing, sourcePositions, operationIdAllocator)
+            if (parseInfo != null) parseInfos += parseInfo else skippedFiles += it.sourceFile.name
         }
-        val totalConditions = parseInfos.sumOf { it.conditions.size }
-        val totalArrayAccesses = parseInfos.sumOf { it.arrayAccesses.size }
+        val totalConditions = parseInfos.sumOf { it.sourceInfo.conditions.size }
+        val totalArrayAccesses = parseInfos.sumOf { it.sourceInfo.arrayAccesses.size }
         timing.closeBlock("(${compilationUnits.size} user + ${internalCompilationUnits.size} internal files) | $totalConditions conditions, $totalArrayAccesses array accesses")
 
         val unsupportedFeatures = parseInfos.flatMap { it.unsupportedFeatures }.toSet()
@@ -193,16 +204,16 @@ private fun handleCompileRequest(request: Compile): Response {
         var mainParseInfo: ParseInfo? = null
         if (request.openEditorLocalUri != null) {
             println("Frontend explicitly requested ${request.openEditorLocalUri} as main class")
-            mainParseInfo = parseInfos.find { info -> info.localUri == request.openEditorLocalUri && info.mainClass != null }
+            mainParseInfo = parseInfos.find { info -> info.localUri == request.openEditorLocalUri && info.sourceInfo.mainClass != null }
             if (mainParseInfo != null) {
                 println("Requested main class found")
             } else {
-                println("Requested main class not found. Following main classes would have been available: " + parseInfos.filter { info -> info.mainClass != null }
+                println("Requested main class not found. Following main classes would have been available: " + parseInfos.filter { info -> info.sourceInfo.mainClass != null }
                     .map { it.localUri })
             }
         }
         if (mainParseInfo == null) {
-            mainParseInfo = parseInfos.find { it.mainClass != null }
+            mainParseInfo = parseInfos.find { it.sourceInfo.mainClass != null }
             println("Using first main class: " + mainParseInfo?.localUri)
         }
         timing.add("main class selection: ${timing.elapsed(tMainClassSelection)}ms (${mainParseInfo?.localUri ?: "none"})")
@@ -227,12 +238,13 @@ private fun handleCompileRequest(request: Compile): Response {
             mainUri,
             modifiedSources + unmodifiedInternalSources,
             additionalSourceCodes,
-            useFileManager = true,
             timing = timing,
             timingLabel = "javac (modified)"
         )
 
         if (!modifiedCompileResult.success) {
+            // Compile the original sources the same way, with all files on the source path: if they fail too, javac's output names
+            // the user's own errors in the files that contain them; if they compile, the instrumentation broke the code.
             val tUnmodifiedSources = timing.now()
             val originalSources = parseInfos.map {
                 FilepathAndContent(modifiedUri(it), it.source)
@@ -243,7 +255,6 @@ private fun handleCompileRequest(request: Compile): Response {
                 mainUri,
                 originalSources + unmodifiedInternalSources,
                 additionalSourceCodes,
-                useFileManager = false,
                 timing = timing,
                 timingLabel = "javac (unmodified)"
             )
@@ -257,7 +268,7 @@ private fun handleCompileRequest(request: Compile): Response {
         val tJdiLaunch = timing.now()
         latestDebugger = Debugger(
             JDIVirtualMachine(
-                mainParseInfo.mainClass!!,
+                mainParseInfo.sourceInfo.mainClass!!,
                 Paths.get(COMPILATION_OUTPUT_DIR).toAbsolutePath().toString(),
                 parseInfos,
                 excludeFromSteppingPatterns,
@@ -281,9 +292,10 @@ private fun handleCompileRequest(request: Compile): Response {
             CompileSendData(
                 modifiedCompileResult,
                 firstStepResult,
-                parseInfos.flatMap { it.typeNames },
+                parseInfos.flatMap { it.sourceInfo.typeNames },
                 parseInfos.map { it.ast },
                 warnings,
+                skippedFiles,
                 pets
             )
         ).also {
@@ -473,6 +485,37 @@ private class PetScanner(
     }
 }
 
+
+/**
+ * Returns an error message if two of the [units] declare a top-level class with the same fully qualified name,
+ * otherwise `null`.
+ *
+ * Java allows a class name only once per package, and folders do not count: `B1/Helper.java` and
+ * `B4/Helper.java` without a `package` line both declare `Helper`. javac would report "duplicate class" and leave
+ * the second file out, so the program would run with whichever `Helper` came first, or not compile at all.
+ * Refusing such programs gives the same clear message in any file order, for example:
+ *
+ * ```
+ * Class Helper is declared in more than one file: Helper2.java, Helper.java.
+ * Java allows a class name only once per package. Rename the class in one of these files or remove one of them.
+ * ```
+ *
+ * Nested classes need no check: they can only clash when their top-level classes do.
+ */
+private fun duplicateClassMessage(units: List<JCTree.JCCompilationUnit>): String? {
+    val filesByClassName = linkedMapOf<String, MutableList<String>>()
+    units.forEach { unit ->
+        val packageDot = if (unit.packageName == null) "" else (unit.packageName.toString() + ".")
+        unit.typeDecls.filterIsInstance<JCTree.JCClassDecl>().forEach { classDecl ->
+            filesByClassName.getOrPut(packageDot + classDecl.name) { mutableListOf() } += unit.sourceFile.name
+        }
+    }
+    val duplicates = filesByClassName.filterValues { it.size > 1 }
+    if (duplicates.isEmpty()) return null
+    return duplicates.entries.joinToString("\n") { (className, files) ->
+        "Class $className is declared in more than one file: ${files.joinToString(", ")}."
+    } + "\nJava allows a class name only once per package. Rename the class in one of these files or remove one of them."
+}
 
 private fun generateWarnings(parseInfos: List<ParseInfo>) = buildSet {
     parseInfos.filter { it.featureWarnings.isNotEmpty() }

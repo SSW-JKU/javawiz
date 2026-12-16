@@ -1,5 +1,5 @@
 import { IVar } from '@/dto/TraceState';
-import { MIN_WIDTH, OBJECT_BG_HOVER, REFERENCED_OBJECT_BG_HOVER, TYPE_FONT_COLOR, WHITE } from '../constants';
+import { MIN_WIDTH, REFERENCE_DOT_CELL_WIDTH, TYPE_FONT_COLOR, WHITE } from '../constants';
 import { HeapVizElement } from './HeapVizElement';
 import { HeapVizVal } from './HeapVizVal';
 import { shortTypeName } from '@/helpers/Common';
@@ -27,22 +27,17 @@ export class HeapVizVar extends HeapVizElement<IVar> {
 
   public get varType (): string { return (this.model as IVar).type; }
   public override get bgColor (): string {
-    for (const hoverInfo of this.renderContext.hoverInfos()) {
-      if (this.isHoveredBy(hoverInfo))
-        return OBJECT_BG_HOVER
-      if (hoverInfo.kind === 'HeapObject' && this.value instanceof HeapVizReferenceVal && this.value.reference === hoverInfo.objId)
-        return REFERENCED_OBJECT_BG_HOVER
-    }
-    return WHITE.toLowerCase()
+    return this.renderContext.hoverBackground(info => this.isNamedBy(info), WHITE, false)
   }
 
   /** True when `hoverInfo` names this variable itself, not only the object that it references. */
-  private isHoveredBy (hoverInfo: HoverInfo): boolean {
+  private isNamedBy (hoverInfo: HoverInfo): boolean {
     switch (hoverInfo.kind) {
       case 'Field':
         return this.heapObjectId === hoverInfo.objId && this.name === hoverInfo.name
       case 'ThisVar':
-        return this.name === 'this' && this.value instanceof HeapVizReferenceVal && this.value.reference === hoverInfo.reference
+        return this.name === 'this' && this.stackFrameNr === hoverInfo.methodId &&
+          this.value instanceof HeapVizReferenceVal && this.value.reference === hoverInfo.reference
       case 'Static':
         return 'class' in this.model && this.model.class === hoverInfo.class && this.name === hoverInfo.name
       case 'Local':
@@ -59,18 +54,22 @@ export class HeapVizVar extends HeapVizElement<IVar> {
     }
   }
 
-  /** The reference arrow is highlighted when both this variable and the object it references are hovered. */
+  /**
+   * The reference arrow belongs to this variable. It is colored only when the object it references is highlighted:
+   * hovered when the variable is hovered, highlighted when the variable is highlighted, for any reason. A hovered
+   * variable whose object the hover settings leave uncolored therefore keeps a normal arrow.
+   */
   private get edgeStyle (): EdgeStyle {
-    const hoverInfos = this.renderContext.hoverInfos()
     const reference = (this.value as HeapVizReferenceVal).reference
-    const highlighted = hoverInfos.some(hoverInfo => this.isHoveredBy(hoverInfo)) &&
-      hoverInfos.some(hoverInfo => hoverInfo.kind === 'HeapObject' && hoverInfo.objId === reference)
-    return referenceEdgeStyle(highlighted, this.model.changed)
+    const targetHighlighted = this.renderContext.isHighlighted(info => info.kind === 'HeapObject' && info.objId === reference)
+    const hovered = targetHighlighted && this.renderContext.isHovered(info => this.isNamedBy(info))
+    const highlighted = targetHighlighted && this.renderContext.isHighlighted(info => this.isNamedBy(info))
+    return referenceEdgeStyle(hovered, highlighted, this.model.changed)
   }
 
   /**
-   * @param stackFrameNr the Memory View's frame number for a local variable (main is 0), so that a hover
-   *   of a recursive method's local highlights only its own frame; unset for fields and statics
+   * @param stackFrameNr the Memory View's frame number for a local variable or `this` (main is 0),
+   *   so that a hover identifies one frame of a recursive method. Fields and statics leave it unset.
    * @param nodeAndPort where the variable's cell sits in the DOT graph, from the matching `…NodeAndPort`
    *   function; the identifier is derived from it, so the two always match
    */
@@ -110,6 +109,9 @@ export class HeapVizVar extends HeapVizElement<IVar> {
       ? `<td width="${MIN_WIDTH}" align="right" title="${bytesTitle}" bgcolor="${this.bgColor}" ><b>${this.renderDetails()}</b></td>`
       : ''
     const variableColumnSpan = this.renderContext.showMemory ? ' colspan="2"' : ' colspan="3"'
+    // An expanded reference renders no value. Graphviz drops the whole label for an empty tag such as `<b></b>`.
+    const value = this.value.render()
+    const boldValue = value ? `<b>${value}</b>` : ''
 
     return `<tr>
            ${memoryDetails}
@@ -120,12 +122,10 @@ export class HeapVizVar extends HeapVizElement<IVar> {
              <font color="${this.textColor}"><${this.textTag}>${this.name}</${this.textTag}></font>
            </td>
 
-           <td align="right" cellpadding="0" cellspacing="0" title="${pseudoTitle}" port="${this.port}" sides="LTB" bgcolor="${this.bgColor}">
-             <font color="${WHITE}">xx</font>
-           </td>
+           <td align="right" cellpadding="0" cellspacing="0" title="${pseudoTitle}" port="${this.port}" sides="LTB" bgcolor="${this.bgColor}" width="${REFERENCE_DOT_CELL_WIDTH}"></td>
 
-           <td align="left" cellpadding="0" cellspacing="0" title="${valueTitle}" sides="RTB" bgcolor="${this.bgColor}">
-             <b>${this.value.render()}</b>
+           <td align="left" cellpadding="0" cellspacing="0" title="${valueTitle}" sides="RTB" bgcolor="${this.bgColor}" width="${REFERENCE_DOT_CELL_WIDTH}">
+             ${boldValue}
            </td>
 
          </tr>`;

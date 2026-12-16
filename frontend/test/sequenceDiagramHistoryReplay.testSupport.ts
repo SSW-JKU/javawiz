@@ -37,7 +37,7 @@ function state (stack: StackFrame[]): TraceState {
   return {
     kind: 'TraceState',
     sourceFileUri: 'Example.java',
-    line: stack[0].line,
+    line: stack.at(-1)!.line,
     stack,
     heap: [],
     loadedClasses: [loadedClass('Example'), loadedClass('Helper')],
@@ -57,8 +57,8 @@ const compute = (line: number) => frame('Helper', 'compute', line)
 function batches (): TraceState[][] {
   return [
     [state([main(3)])],
-    [state([main(4)]), state([compute(10), main(4)])],
-    [state([compute(11), main(4)]), state([main(5)])],
+    [state([main(4)]), state([main(4), compute(10)])],
+    [state([main(4), compute(11)]), state([main(5)])],
     [state([main(6)])]
   ]
 }

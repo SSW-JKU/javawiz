@@ -6,14 +6,8 @@
       :zoom-reset="() => viewZoom.reset()"
       :viz-id="visualizationStore.FLOWCHART.id">
       <FlowChartSettings
-        :auto-inline="autoInline"
-        :show-values="showValues"
-        :follow-active="followActive"
         :top-offset="16"
-        @update:auto-inline="v => { autoInline = v; init() }"
-        @update="init"
-        @update:show-values="v => { showValues = v; init(); }"
-        @update:follow-active="v => { followActive = v; init(); }" />
+        @update="init" />
     </VizSetting>
 
     <div
@@ -75,6 +69,7 @@ import { FullWidthManager } from './FullWidthManager'
 import { AstElement, AstFile } from '@/dto/AbstractSyntaxTree'
 import { useVisualizationStore } from '@/store/VisualizationStore'
 import { useGeneralStore } from '@/store/GeneralStore'
+import { useSettingsStore } from '@/store/SettingsStore'
 import { getHorizontalCenterTransform, ViewZoom } from '@/helpers/zooming'
 
 const SIZE = 50000
@@ -84,9 +79,7 @@ const generalStore = useGeneralStore()
 const visualizationStore = useVisualizationStore()
 
 const fullWidthManager = new FullWidthManager(() => init())
-const autoInline = ref(true)
-const showValues = ref(true)
-const followActive = ref(true)
+const settings = useSettingsStore()
 const collapsed = ref(new Set<string>())
 const historicalCollapsedUuids = ref(new Set<string>())
 
@@ -102,7 +95,7 @@ const currentMethod = computed(() => generalStore.debugger.latestTopStackFrame?.
 const latestStack = computed(() => generalStore.debugger.latestTraceState?.stack ?? [])
 
 const rootCurrentMethod = ref(currentMethod.value)
-const rootCurrentClass = ref(latestStack.value[0].class)
+const rootCurrentClass = ref(latestStack.value.at(-1)!.class)
 
 const prevPosX = ref<number>(0)
 const prevCenterX = ref<number>(CENTER)
@@ -129,7 +122,7 @@ const fontSize = ELEMENT.Statement.fontSize + 'px'
 
 function getNodeWithMainClass (): AstFile | undefined {
   if (!asts || asts.length === 0) { return }
-  const mainClass = latestStack.value.at(-1)!.class
+  const mainClass = latestStack.value[0].class
   return asts.find(ast => ast.file.classes.find(cls => cls.name === mainClass))?.file
 }
 
@@ -144,16 +137,16 @@ function createLayoutAstByMethod (root: AstFile, method: string, clazz: string) 
     .map<CallSite>(stackFrame => { return { method: stackFrame.method, line: stackFrame.line, class: stackFrame.class } })
 
   const main = 'main'
-  const mainClass = latestStack.value.at(-1)!.class
+  const mainClass = latestStack.value[0].class
 
   let autoInlinedFnMap = new Map()
-  if (autoInline.value) {
+  if (settings.flowchart.autoInline) {
     const classes = asts.flatMap(ast => ast.file.classes)
     autoInlinedFnMap = createTempInlinedFnMap(classes, stackFrameMethods)
   }
 
-  const rootMethodName = autoInline.value ? main : method
-  const rootClassName = autoInline.value ? mainClass : clazz
+  const rootMethodName = settings.flowchart.autoInline ? main : method
+  const rootClassName = settings.flowchart.autoInline ? mainClass : clazz
   const allInlinedFnMap = new Map([...autoInlinedFnMap, ...inlinedMethods.value])
 
   const plainHierarchy = createD3HierarchyByMethod(root, main, mainClass, undefined, allInlinedFnMap)
@@ -233,14 +226,14 @@ function redraw (ast: FullHierarchyNode<AstElement>, focus: boolean) {
   const overlays = root.select('#overlays')
   stackOverlayManager.renderStackOverlays(
     overlays,
-    showValues.value,
+    settings.flowchart.showValues,
     generalStore.currentTraceData?.flowChartOverlayLocals,
     ast,
     fullWidthManager,
     generalStore.currentTraceData?.stateIndex ?? 0)
 
   const staticsOverlay = d3.select('#flowchart').select('#statics-overlay')
-  renderStaticsOverlay(staticsOverlay, showValues.value, generalStore.currentTraceData?.flowChartOverlayStatics)
+  renderStaticsOverlay(staticsOverlay, settings.flowchart.showValues, generalStore.currentTraceData?.flowChartOverlayStatics)
 
   if (focus) {
     focusActiveStatementIfOutOfScope(ast)
@@ -332,7 +325,7 @@ onUnmounted(() => {
 watch(currentFileUri, init)
 
 watch(latestStack, () => {
-  generateLayout(followActive.value)
+  generateLayout(settings.flowchart.followActive)
 })
 
 watch([collapsed, inlinedMethods, historicalCollapsedUuids], () => {
@@ -347,17 +340,15 @@ watch(currentMethod, () => {
       // keep root current method
     } else {
       rootCurrentMethod.value = currentMethod.value
-      rootCurrentClass.value = latestStack.value[0].class
+      rootCurrentClass.value = latestStack.value.at(-1)!.class
     }
   } else {
     rootCurrentMethod.value = currentMethod.value
-    rootCurrentClass.value = latestStack.value[0].class
+    rootCurrentClass.value = latestStack.value.at(-1)!.class
   }
 })
 
 // keep track of changes in the call stack
-watch(autoInline, () => init())
-watch(showValues, () => init())
 watch(collapsed, (cur) => {
   cur.forEach(c => historicalCollapsedUuids.value.add(c))
 }, { deep: true })

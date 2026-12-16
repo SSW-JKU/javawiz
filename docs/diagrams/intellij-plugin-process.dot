@@ -1,0 +1,98 @@
+// How the IntelliJ plugin starts, runs, and ends a JavaWiz session, and which processes and connections take part.
+// Render with: dot -Tsvg docs/diagrams/intellij-plugin-process.dot -o docs/diagrams/intellij-plugin-process.svg
+digraph intellij_plugin_process {
+    graph [bgcolor="#F7F9FC" color="#CBD5E1" fontcolor="#1F2937" fontname="Arial" fontsize=18
+        label=<JavaWiz IntelliJ plugin — how a session starts, runs, and ends<BR/><FONT POINT-SIZE="11">Read from top to bottom. The plugin picks three free ports from 43210 upward and passes two of them to the frontend in its URL.</FONT>>
+        labelloc=t labeljust=l margin=0.2 nodesep=0.45 rankdir=TB ranksep=0.55
+        splines=spline compound=true newrank=true]
+    node [fontname="Arial" fontsize=10 margin="0.10,0.05" shape=box style="rounded,filled" fillcolor="#FFFFFF" color="#6B9DC8"]
+    edge [color="#64748B" fontcolor="#334155" fontname="Arial" fontsize=9 penwidth=1.15 arrowsize=0.68]
+
+    // ---------------------------------------------------------------- 1 START
+    subgraph cluster_start {
+        label="1  START — the user clicks Debug with JavaWiz"
+        color="#9CC2E5" fontcolor="#1E4E79" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#EEF6FF"
+        places [label=<<B>Gutter icon, editor or Project tree menu</B><BR/><FONT POINT-SIZE="9">starts the clicked file<BR/>(RunLineMarkerContributor marks startable main methods)</FONT>>]
+        toolbar [label=<<B>Toolbar button, Run menu, shortcut</B><BR/><FONT POINT-SIZE="9">starts the run widget's choice: Current File<BR/>or a Java Application run configuration</FONT>>]
+        action [label=<<B>DebugWithJavaWiz</B><BR/><FONT POINT-SIZE="9">update(): shows, disables, or hides the entry; "Stop JavaWiz" once connected (hidden while starting)<BR/>actionPerformed(): startDebug(file), or endDebug() while running</FONT>>]
+    }
+
+    // ---------------------------------------------------------------- 2 SET UP
+    subgraph cluster_setup {
+        label="2  SET UP — JavaWizProjectService.startDebug(file)"
+        color="#B7A6D9" fontcolor="#4B3A7A" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#F4F0FB"
+        appService [label=<<B>JavaWizApplicationService</B> (once per IDE)<BR/><FONT POINT-SIZE="9">unpacks Backend/, Frontend/, and the start page<BR/>to ~/.javawiz/intellij-plugin/&lt;version&gt;</FONT>>]
+        projectService [label=<<B>JavaWizProjectService</B> (one per project)<BR/><FONT POINT-SIZE="9"><BR ALIGN="LEFT"/>a. JavaRuntime.check(): java and javac are the same JDK 25+<BR ALIGN="LEFT"/>b. listen for edits in any document<BR ALIGN="LEFT"/>c. findAvailablePorts(): the first three free ports, for frontend, plugin, backend<BR ALIGN="LEFT"/>d. open the JavaWiz and JavaWiz I/O tool windows<BR ALIGN="LEFT"/>e. start ① ② ③ one after the other, each must be ready within 10 s;<BR ALIGN="LEFT"/>    stop at the first one that is not<BR ALIGN="LEFT"/></FONT>>]
+        logger [shape=note fillcolor="#FFF0C2" color="#C99A2E" label=<<B>LoggerProjectService</B><BR/><FONT POINT-SIZE="9">~/.javawiz/intellij-plugin_&lt;yyyyMMdd&gt;.log<BR/>also gets backend output and browser console</FONT>>]
+    }
+
+    // ---------------------------------------------------------------- 3 COMPONENTS
+    subgraph cluster_components {
+        label="3  COMPONENTS — started in this order"
+        color="#8FBF8F" fontcolor="#245C24" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#EEF8EE"
+        communication [label=<<B>① Communication</B> · plugin port<BR/><FONT POINT-SIZE="9">WebSocket server (Ktor/Netty) for the frontend;<BR/>keeps only the newest connection</FONT>>]
+        debugger [label=<<B>② Debugger</B> · backend port<BR/><FONT POINT-SIZE="9">runs java -jar backend.jar &lt;port&gt;;<BR/>ready when the backend prints "confirming_start"</FONT>>]
+        frontend [label=<<B>③ Frontend</B> · frontend port<BR/><FONT POINT-SIZE="9">HTTP server (Ktor/Netty) for the Vue app;<BR/>when ready, loads it into the JavaWiz tool window</FONT>>]
+    }
+
+    // ---------------------------------------------------------------- 4 SESSION
+    subgraph cluster_session {
+        label="4  SESSION — the user steps through the program"
+        color="#C99A2E" fontcolor="#7A5A12" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#FFF8E6"
+        ioWindow [label=<<B>JavaWiz I/O tool window</B><BR/><FONT POINT-SIZE="9">shows the console history;<BR/>"waiting for input" when the program reads</FONT>>]
+        jwWindow [shape=component fillcolor="#E0F2FE" color="#3B82C4" label=<<B>JavaWiz tool window</B>: JCEF browser<BR/><FONT POINT-SIZE="9">idle: start page (Default/default.html)<BR/>session: JavaWiz frontend from<BR/>/extensionMode?pluginPort=…&amp;backendPort=…</FONT>>]
+        editor [label=<<B>Editor</B><BR/><FONT POINT-SIZE="9">highlights the current line;<BR/>unsaved text is sent, not the file on disk</FONT>>]
+    }
+
+    subgraph cluster_process {
+        label="Separate process"
+        color="#C46B6B" fontcolor="#7A2E2E" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#FCEEEE"
+        backend [shape=component fillcolor="#FDE7E7" color="#C46B6B" label=<<B>JavaWiz backend</B> (JVM)<BR/><FONT POINT-SIZE="9">compiles the sources, runs main,<BR/>sends the execution trace</FONT>>]
+    }
+
+    // ---------------------------------------------------------------- 5 END
+    subgraph cluster_end {
+        label="5  END — JavaWizProjectService.endDebug()"
+        color="#D9A0A0" fontcolor="#7A2E2E" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#FCEEEE"
+        endTriggers [shape=note fillcolor="#FFFFFF" color="#D9A0A0" label=<<B>Triggers</B><BR ALIGN="LEFT"/><FONT POINT-SIZE="9">• Stop JavaWiz clicked<BR ALIGN="LEFT"/>• a document is edited<BR ALIGN="LEFT"/>• the JavaWiz tool window is hidden<BR ALIGN="LEFT"/>• compileError from the frontend<BR ALIGN="LEFT"/>• the frontend connection closes<BR ALIGN="LEFT"/>• a component cannot start or is not ready within 10 s<BR ALIGN="LEFT"/>• the project closes<BR ALIGN="LEFT"/></FONT>>]
+        endSteps [label=<<B>endDebug()</B> (runs once, even if triggered twice)<BR/><FONT POINT-SIZE="9">1. stop ② Debugger: child processes, then the backend (forced after 5 s)<BR ALIGN="LEFT"/>2. stop ③ Frontend<BR ALIGN="LEFT"/>3. stop ① Communication last<BR ALIGN="LEFT"/>4. remove highlights, show the start page, hide both tool windows<BR ALIGN="LEFT"/></FONT>>]
+    }
+
+    // Layout: keep the component order and put the session row under it.
+    { rank=same; places; toolbar }
+    { rank=same; appService; projectService; logger }
+    { rank=same; communication; debugger; frontend }
+    { rank=same; ioWindow; jwWindow; editor; backend }
+    communication -> debugger -> frontend [style=invis weight=10]
+    ioWindow -> editor -> jwWindow -> backend [style=invis]
+
+    // 1 -> 2
+    places -> action
+    toolbar -> action
+    action -> projectService [label=" startDebug(file)"]
+    appService -> projectService [label="file paths" style=dashed]
+    projectService -> logger [style=dotted arrowhead=none color="#C99A2E"]
+
+    // 2 -> 3
+    projectService -> communication [label="①"]
+    projectService -> debugger [label="②"]
+    projectService -> frontend [label="③"]
+
+    // 3 -> 4
+    debugger -> backend [label="starts the process,\nreads its output"]
+    frontend -> jwWindow [label="serves the app,\nloads its URL"]
+
+    // 4: the two WebSocket connections of the frontend
+    jwWindow -> communication [dir=both color="#3B82C4" fontcolor="#1E4E79" penwidth=1.8
+        label="WebSocket (plugin port)\n→ getFileContents, highlightLine,\nhoverLine (only logged), consoleEnabled, changeConsoleHistory,\nnotification, compileError, getDiagnostics\n← source files, consoleInput"]
+    jwWindow -> backend [dir=both color="#C46B6B" fontcolor="#7A2E2E" penwidth=1.8
+        label="WebSocket (backend port)\n→ sources, steps, input\n← compile result, trace"]
+    communication -> ioWindow [label="console history,\ninput on/off"]
+    ioWindow -> communication [label="typed line" style=dashed]
+    communication -> editor [label="highlight line,\nread editor text"]
+
+    // 4 -> 5
+    editor -> endTriggers [style=invis]
+    jwWindow -> endTriggers [style=invis]
+    endTriggers -> endSteps
+}

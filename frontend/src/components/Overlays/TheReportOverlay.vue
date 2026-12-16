@@ -67,24 +67,71 @@
         <small v-if="reportMarkdown.length > MAX_DISCORD_LENGTH" class="error-message">Details cannot exceed {{ MAX_DISCORD_LENGTH }} characters.</small>
       </div>
 
-      <!-- File Upload -->
-      <!--
-      <div class="form-group">
-        <label for="files">Attach Images (PNG/JPG, max 6):</label>
-        <input
-          id="files"
-          type="file"
-          multiple
-          accept=".png, .jpg, .jpeg"
-          @change="handleFileChange">
-        <small v-if="fileError" class="error-message">{{ fileError }}</small>
-        <ul v-if="selectedFiles.length > 0" class="file-list">
-          <li v-for="file in selectedFiles" :key="file.name">
-            {{ file.name }} ({{ (file.size / 1024).toFixed(1) }} KB)
-          </li>
-        </ul>
-      </div>
-      -->
+      <!-- Attachments: collected when the popup opens, sent only when checked -->
+      <fieldset class="attachments">
+        <legend>Attach to the report</legend>
+
+        <div class="attachment">
+          <input
+            id="attachSources" v-model="attachSources" type="checkbox" :disabled="!sources?.files.length"
+            @change="touched.sources = true">
+          <div class="attachment-text">
+            <label for="attachSources">Source code</label>
+            <small v-if="!sources" class="collecting"><span class="spinner" aria-hidden="true" />Collecting…</small>
+            <small v-else-if="sources.files.length === 0">Not available: no source files found.</small>
+            <small v-else>
+              {{ sources.origin === 'debug session' ? 'From the running debug session' : 'From the editor' }}:
+              {{ sources.files.map(file => file.localUri).join(', ') }} ({{ formatSize(sourcesSize) }})
+            </small>
+            <details v-if="sources?.files.length">
+              <summary>Preview</summary>
+              <pre>{{ sourcesPreview }}</pre>
+            </details>
+          </div>
+        </div>
+
+        <div class="attachment">
+          <input
+            id="attachScreenshot" v-model="attachScreenshot" type="checkbox" :disabled="!screenshot"
+            @change="touched.screenshot = true">
+          <div class="attachment-text">
+            <label for="attachScreenshot">Screenshot of JavaWiz</label>
+            <small v-if="screenshotState === 'collecting'" class="collecting"><span class="spinner" aria-hidden="true" />Collecting…</small>
+            <small v-else-if="!screenshot">Not available: the screenshot could not be taken.</small>
+            <small v-else>The current JavaWiz window, without this popup ({{ formatSize(screenshot.blob.size) }})</small>
+          </div>
+          <img
+            v-if="screenshot" class="thumbnail" :class="{ enlarged: screenshotEnlarged }" :src="screenshot.dataUrl"
+            alt="Screenshot of JavaWiz" title="Click to enlarge" @click="screenshotEnlarged = !screenshotEnlarged">
+        </div>
+
+        <div class="attachment">
+          <input
+            id="attachLogs" v-model="attachLogs" type="checkbox" :disabled="logs.length === 0"
+            @change="touched.logs = true">
+          <div class="attachment-text">
+            <label for="attachLogs">Diagnostic logs</label>
+            <small>
+              Logs of the current JavaWiz session. They contain your Java and operating-system details, your user folder path,
+              the beginning of your source code, and text you typed into the console. No environment variables.
+            </small>
+            <small v-if="logsCollecting" class="collecting"><span class="spinner" aria-hidden="true" />Collecting…</small>
+            <ul class="file-list">
+              <li v-for="logFile in logs" :key="logFile.fileName">
+                <details>
+                  <summary>{{ logFile.fileName }} ({{ formatSize(logFile.blob.size) }})</summary>
+                  <pre>{{ firstLines(logFile.text) }}</pre>
+                </details>
+              </li>
+            </ul>
+            <small v-for="note in logNotes" :key="note">{{ note }}</small>
+          </div>
+        </div>
+
+        <small class="attachments-note">
+          Checked items are sent to the JavaWiz team's Discord channel together with your message. Uncheck anything you do not want to share.
+        </small>
+      </fieldset>
 
       <!-- Submission Area -->
       <div class="submission-area">
@@ -108,27 +155,30 @@
 </template>
 
 <script setup lang="ts">
-import {computed, ref, watch} from 'vue'
+import {computed, reactive, ref, watch} from 'vue'
 import {marked} from 'marked'
+import {toPng} from 'html-to-image'
 import Overlay from '@/components/Overlays/Overlay.vue'
 import {useOverlayStore} from '@/store/OverlayStore'
+import {useGeneralStore} from '@/store/GeneralStore'
+import {ExtensionCommunication} from '@/helpers/ExtensionCommunication'
+import {getConsoleText} from '@/helpers/consoleCapture'
+import {
+  buildDiscordFormData,
+  chooseReportSources,
+  MAX_DISCORD_ATTACHMENTS,
+  MAX_DISCORD_UPLOAD_BYTES,
+  type ReportAttachment,
+  sourceAttachments,
+  totalSize
+} from '@/helpers/bugReportAttachments'
+import type {DebuggerProtocol} from '@/dto/DebuggerProtocol'
 
-/**
- * IMPORTANT: Image Upload Placeholder
- * This function simulates uploading an image and returning a URL.
- * In a real application, you would replace this with a call to your
- * backend or a third-party image hosting service API (e.g., Imgur).
- */
-async function uploadImage (file: File): Promise<string> {
-  console.warn(`Image Upload Simulation: Uploading ${file.name}. Replace 'uploadImage' with actual implementation.`);
-  // Simulate network delay
-  await new Promise(resolve => setTimeout(resolve, 500));
-  // Return a placeholder URL (e.g., using a blob URL for local testing or a fixed dummy URL)
-  // return URL.createObjectURL(file); // Temporary local URL, won't work on Discord
-  return `https://via.placeholder.com/150/0000FF/FFFFFF?text=Uploaded+${encodeURIComponent(file.name.substring(0, 10))}`; // Dummy URL
-}
+/** A log file to attach, with its text kept for the preview. */
+type LogAttachment = ReportAttachment & { readonly text: string }
 
-const overlayStore= useOverlayStore()
+const overlayStore = useOverlayStore()
+const generalStore = useGeneralStore()
 
 // Form State
 const reportType = ref<'Bug report' | 'Feature Request' | 'Question' | ''>('');
@@ -136,8 +186,22 @@ const title = ref('');
 const name = ref('');
 const email = ref('');
 const reportMarkdown = ref('');
-const selectedFiles = ref<File[]>([]);
-const fileError = ref<string | null>(null);
+
+// Attachments, collected each time the popup opens
+const sources = ref<{ origin: 'debug session' | 'editor', files: readonly DebuggerProtocol.ClassContent[] }>()
+const screenshotState = ref<'collecting' | 'done'>('collecting')
+const screenshot = ref<{ dataUrl: string, blob: Blob }>()
+const screenshotEnlarged = ref(false)
+const logs = ref<LogAttachment[]>([])
+const logNotes = ref<string[]>([])
+const logsCollecting = ref(false)
+const attachSources = ref(false)
+const attachScreenshot = ref(false)
+const attachLogs = ref(false)
+// A checkbox the user changed keeps the user's choice; the others follow the report type and what is available.
+const touched = reactive({ sources: false, screenshot: false, logs: false })
+// Results of an older opening of the popup are dropped when they arrive after a newer one started.
+let collectionRun = 0
 
 // Submission State
 const isSubmitting = ref(false);
@@ -147,6 +211,7 @@ const attemptedSubmit = ref(false); // Track if submit was clicked, for showing 
 
 // Constants
 const MAX_DISCORD_LENGTH = 2000 // even though this is not ref() we can somehow access this from the Vue template ...
+const PREVIEW_LINES = 200
 
 // --- Remote Webhook Config ---
 const WEBHOOK_EXT_REMOTE_URL = 'https://ssw.jku.at/General/Staff/Weninger/Projects/JavaWiz/bug_reporting.txt'
@@ -170,9 +235,13 @@ const isFormValid = computed(() => {
     name.value.length > 0 &&
     isValidEmail.value &&
     reportMarkdown.value.length > 0 &&
-    reportMarkdown.value.length <= MAX_DISCORD_LENGTH &&
-    !fileError.value // Ensure no file validation errors exist
+    reportMarkdown.value.length <= MAX_DISCORD_LENGTH
 });
+
+const sourcesSize = computed(() => sources.value?.files.reduce((sum, file) => sum + new Blob([file.content]).size, 0) ?? 0)
+
+const sourcesPreview = computed(() =>
+  firstLines(sources.value?.files.map(file => `===== ${file.localUri} =====\n${file.content}`).join('\n\n') ?? ''))
 
 // --- Methods ---
 
@@ -187,17 +256,12 @@ function resetForm () {
   name.value = '';
   email.value = '';
   reportMarkdown.value = '';
-  selectedFiles.value = [];
-  fileError.value = null;
   isSubmitting.value = false;
   submitError.value = null;
   submitSuccess.value = false;
   attemptedSubmit.value = false;
-  // Reset the file input visually if possible (trickier without direct DOM manipulation or component key change)
-  const fileInput = document.getElementById('files') as HTMLInputElement | null;
-  if (fileInput) {
-    fileInput.value = '';
-  }
+  Object.assign(touched, { sources: false, screenshot: false, logs: false });
+  setCheckboxesForType();
 }
 
 function closeAndReset () {
@@ -205,30 +269,144 @@ function closeAndReset () {
   hide();
 }
 
-function _handleFileChange (event: Event) {
-  const input = event.target as HTMLInputElement;
-  fileError.value = null; // Reset error on new selection
-  const files = Array.from(input.files || []);
+function formatSize (bytes: number): string {
+  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
 
-  // Limit number of files
-  if (files.length > 6) {
-    fileError.value = 'You can upload a maximum of 6 images.';
-    selectedFiles.value = []; // Clear selection
-    input.value = ''; // Clear the input visually
-    return;
+function firstLines (text: string): string {
+  const lines = text.split('\n')
+  return lines.length > PREVIEW_LINES
+    ? lines.slice(0, PREVIEW_LINES).join('\n') + `\n… (${lines.length - PREVIEW_LINES} more lines in the file)`
+    : text
+}
+
+function textAttachment (fileName: string, text: string): LogAttachment {
+  return { fileName, text, blob: new Blob([text], { type: 'text/plain' }) }
+}
+
+/**
+ * Bug reports attach everything that is available by default; feature requests and questions attach nothing
+ * unless the user checks it. Checkboxes the user changed are left alone.
+ */
+function setCheckboxesForType () {
+  const attach = reportType.value === 'Bug report'
+  if (!touched.sources) attachSources.value = attach && !!sources.value?.files.length
+  if (!touched.screenshot) attachScreenshot.value = attach && !!screenshot.value
+  if (!touched.logs) attachLogs.value = attach && logs.value.length > 0
+}
+
+/**
+ * Collects the source code, the screenshot, and the logs in parallel when the popup opens, so the user can
+ * preview them while filling in the form, and the screenshot shows JavaWiz as it was when the report started.
+ */
+async function collectAttachments () {
+  const run = ++collectionRun
+  sources.value = undefined
+  screenshot.value = undefined
+  screenshotState.value = 'collecting'
+  logs.value = []
+  logNotes.value = []
+  logsCollecting.value = true
+  const isCurrent = () => run === collectionRun
+
+  // Taking the screenshot copies the whole page and keeps the browser busy for a moment. Waiting for the
+  // next paint first lets the popup appear at once, with its spinners, instead of after that work.
+  await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve)))
+  if (!isCurrent()) {
+    return
   }
 
-  // Validate file types (redundant with 'accept' but good practice)
-  const allowedTypes = ['image/png', 'image/jpeg'];
-  const invalidFiles = files.filter(file => !allowedTypes.includes(file.type));
-  if (invalidFiles.length > 0) {
-    fileError.value = `Invalid file type(s): ${invalidFiles.map(f => f.name).join(', ')}. Only PNG and JPG are allowed.`;
-    selectedFiles.value = [];
-    input.value = '';
-    return;
+  await Promise.all([
+    collectSources().then(result => { if (isCurrent()) sources.value = result }),
+    takeScreenshot().then(result => {
+      if (isCurrent()) {
+        screenshot.value = result
+        screenshotState.value = 'done'
+      }
+    }),
+    collectLogs().then(({ files, notes }) => {
+      if (isCurrent()) {
+        logs.value = files
+        logNotes.value = notes
+        logsCollecting.value = false
+      }
+    })
+  ])
+  if (isCurrent()) {
+    setCheckboxesForType()
   }
+}
 
-  selectedFiles.value = files;
+async function collectSources () {
+  let editorSources: readonly DebuggerProtocol.ClassContent[] = []
+  try {
+    editorSources = generalStore.vscExtensionMode
+      ? (await ExtensionCommunication.sendGetFileContents()).fileContents
+      : Array.from(generalStore.fileManager.fileContents, ([localUri, content]) => ({ localUri, content }))
+  } catch (e) {
+    console.warn('Report: could not get the source files from the IDE', e)
+  }
+  return chooseReportSources({
+    running: generalStore.debugger.running,
+    compiledSources: generalStore.debugger.getCompiledSources(),
+    editorSources
+  })
+}
+
+async function takeScreenshot (): Promise<{ dataUrl: string, blob: Blob } | undefined> {
+  try {
+    const dataUrl = await toPng(document.body, {
+      // The report popup is a <dialog>; leaving it out shows JavaWiz as the user saw it before opening the popup.
+      filter: node => !(node instanceof HTMLDialogElement),
+      pixelRatio: 1,
+      cacheBust: true,
+      backgroundColor: '#ffffff'
+    })
+    return { dataUrl, blob: await (await fetch(dataUrl)).blob() }
+  } catch (e) {
+    console.warn('Report: could not take the screenshot', e)
+    return undefined
+  }
+}
+
+async function collectLogs (): Promise<{ files: LogAttachment[], notes: string[] }> {
+  const files: LogAttachment[] = []
+  const notes: string[] = []
+
+  const backend = generalStore.debugger.connected
+    ? generalStore.debugger.requestDiagnostics().catch(e => { notes.push(`Backend logs not available: ${e.message}`) })
+    : (notes.push('Backend logs not available: the JavaWiz backend is not connected.'), undefined)
+  const ide = generalStore.vscExtensionMode
+    ? ExtensionCommunication.sendGetDiagnostics().catch(e => { notes.push(`IDE log not available: ${e.message}`) })
+    : undefined
+  const [backendLogs, ideDiagnostics] = await Promise.all([backend, ide])
+
+  if (backendLogs) {
+    files.push(textAttachment('backend-stdout.log', backendLogs.stdoutLog))
+    if (backendLogs.stderrLog) {
+      files.push(textAttachment('backend-stderr.log', backendLogs.stderrLog))
+    }
+  }
+  files.push(textAttachment('frontend-console.log', getConsoleText()))
+  if (ideDiagnostics) {
+    files.push(textAttachment(
+      `${ideDiagnostics.integration}.log`,
+      `IDE: ${ideDiagnostics.ide} ${ideDiagnostics.ideVersion}\nJavaWiz: ${ideDiagnostics.extensionVersion}\n\n${ideDiagnostics.log}`
+    ))
+  }
+  return { files, notes }
+}
+
+/** Returns the checked attachments in the order they are sent: source code, screenshot, logs. */
+function checkedAttachments (): ReportAttachment[] {
+  const screenshotFiles = attachScreenshot.value && screenshot.value
+    ? [{ fileName: 'screenshot.png', blob: screenshot.value.blob }]
+    : []
+  const logFiles = attachLogs.value ? logs.value : []
+  const sourceFiles = attachSources.value && sources.value
+    ? sourceAttachments(sources.value.files, MAX_DISCORD_ATTACHMENTS - screenshotFiles.length - logFiles.length)
+    : []
+  return [...sourceFiles, ...screenshotFiles, ...logFiles]
 }
 
 async function submitReport () {
@@ -238,85 +416,75 @@ async function submitReport () {
     return;
   }
 
+  const attachments = checkedAttachments()
+  const size = totalSize(attachments)
+  if (size > MAX_DISCORD_UPLOAD_BYTES) {
+    submitError.value = `The attachments are too large for Discord (${formatSize(size)} of 10 MB). Uncheck one of them.`
+    return
+  }
+
   isSubmitting.value = true;
   submitError.value = null;
-  submitSuccess.value = false;
-
-  // Ensure webhook extension is loaded
-  if (!webhookExt.value) {
-    await loadWebhookExt()
-  }
-  const webhookUrl = buildWebhookUrl()
-
-  const payload: any = await generateDiscordPayload();
-
-  // 4. Send to Discord
-  const response = await fetch(webhookUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(payload),
-  });
-
-  if (!response.ok) {
-    // Attempt to read Discord's error message if possible
-    let discordError = `HTTP error ${response.status}`;
-    try {
-      const errorBody = await response.json();
-      discordError += `: ${JSON.stringify(errorBody.message || errorBody)}`;
-    } catch (_e) { /* Ignore parsing error */
+  try {
+    // Ensure webhook extension is loaded
+    if (!webhookExt.value) {
+      await loadWebhookExt()
     }
-    const errorMessage = `Failed to send report to Discord. ${discordError}`
+    const response = await fetch(buildWebhookUrl(), {
+      method: 'POST',
+      // No Content-Type header: the browser sets it, including the boundary between the multipart parts.
+      body: buildDiscordFormData(generateDiscordPayload(attachments), attachments)
+    });
+    if (!response.ok) {
+      // Attempt to read Discord's error message if possible
+      let discordError = `HTTP error ${response.status}`;
+      try {
+        const errorBody = await response.json();
+        discordError += `: ${JSON.stringify(errorBody.message || errorBody)}`;
+      } catch (_e) { /* Ignore parsing error */
+      }
+      throw new Error(discordError)
+    }
+    submitSuccess.value = true;
+  } catch (e) {
+    const errorMessage = `Failed to send the report to Discord. ${e instanceof Error ? e.message : e}`
     console.error(errorMessage)
     submitError.value = errorMessage
+  } finally {
+    isSubmitting.value = false;
   }
-
-  // 5. Handle Success
-  submitSuccess.value = true;
-  isSubmitting.value = false;
 }
 
-async function generateDiscordPayload () : Promise<any> {
-  // 1. Upload Images
-  const imageUrls = await Promise.all(selectedFiles.value.map(file => uploadImage(file)));
-
-  // 2. Prepare Timestamps
+function generateDiscordPayload (attachments: readonly ReportAttachment[]) : object {
+  // Prepare Timestamps
   const now = new Date();
   const submissionDate = now.toISOString().split('T')[0]; // YYYY-MM-DD
   const submissionTime = now.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}); // HH:MM
   const timestampISO = now.toISOString(); // Full ISO 8601 for embed
 
-  // 3. Construct Discord Payload
-  const authorInfo = {name: `${name.value} (${email.value})`};
+  const attachmentList = attachments.length === 0
+    ? ''
+    : `\nAttachments: ${attachments.map(attachment => attachment.fileName).join(', ')}` +
+      (attachSources.value && sources.value ? ` (source from the ${sources.value.origin})` : '')
+  const hasScreenshot = attachments.some(attachment => attachment.fileName === 'screenshot.png')
 
-  const payload = {
-    content: `New ${reportType.value} **${title.value}** by **${name.value}** (${email.value}) submitted on **${submissionDate}** at **${submissionTime}**.`,
+  return {
+    content: (`New ${reportType.value} **${title.value}** by **${name.value}** (${email.value}) submitted on **${submissionDate}** at **${submissionTime}**.` +
+      attachmentList).substring(0, MAX_DISCORD_LENGTH),
     embeds: [
       {
         title: reportType.value,
         description: `# ${reportType.value}: ${title.value}\n\n${reportMarkdown.value.substring(0, MAX_DISCORD_LENGTH)}`, // Ensure max length
-        author: authorInfo,
+        author: {name: `${name.value} (${email.value})`},
         timestamp: timestampISO,
-        color: reportTypeToColor()
-      },
-      // Add separate embeds for each image
-      ...imageUrls.map(url => ({
-        author: authorInfo, // Repeat author for context if images get separated
-        image: {url: url}
-      }))
+        color: reportTypeToColor(),
+        // Discord shows an attached image inside the embed when it is referenced as attachment://<file name>.
+        ...(hasScreenshot ? { image: { url: 'attachment://screenshot.png' } } : {})
+      }
     ],
     username: 'JavaWiz Communication Bot',
     avatar_url: 'https://www.treehugger.com/thmb/qSjoiKNpEOUzFE4xM8AaKFeSZSk=/750x0/filters:no_upscale():max_bytes(150000):strip_icc():format(webp)/__opt__aboutcom__coeus__resources__content_migration__mnn__images__2017__05__lady-bug-on-leaf-e3cd36cdc3024129b61926ddf6ef386e.jpg'
   }
-
-  // Discord has a limit of 10 embeds per message
-  if (payload.embeds.length > 10) {
-    console.warn('More than 9 images attempted, truncating embeds to 10 total.');
-    payload.embeds = payload.embeds.slice(0, 10);
-  }
-
-  return payload
 }
 
 function reportTypeToColor () : number {
@@ -372,14 +540,20 @@ function buildWebhookUrl (): string {
 }
 
 // Watcher to clear general form error when user starts fixing the form
-watch([reportType, title, name, email, reportMarkdown, selectedFiles], () => {
+watch([reportType, title, name, email, reportMarkdown], () => {
   if (attemptedSubmit.value && submitError.value?.includes('correct the errors')) {
     submitError.value = null; // Clear the generic "fix errors" message
   }
-  // Also clear file error if user modifies markdown/other fields after a file error occurred
-  // (they might have fixed the file issue separately) - though handleFileChange is better
 });
 
+// Collect the attachments each time the popup opens.
+watch(() => overlayStore.showReport, show => {
+  if (show) {
+    collectAttachments()
+  }
+})
+
+watch(reportType, setCheckboxesForType)
 
 </script>
 
@@ -527,17 +701,95 @@ textarea {
 }
 
 
-input[type="file"] {
-  border: none;
-  padding: 0;
+.attachments {
+  /* A fieldset is at least as wide as its content by default; this lets the previews below decide their width. */
+  min-width: 0;
+  border: 1px solid var(--jw-light-medium-gray);
+  border-radius: 4px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.attachments legend {
+  font-weight: bold;
+  font-size: 0.9rem;
+}
+
+.attachment {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--jw-light-gray);
+}
+
+.attachment-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0; /* lets long file lists and previews wrap instead of widening the popup */
+  font-size: 0.85rem;
+}
+
+.attachment-text small, .attachments-note {
+  color: var(--jw-dark-gray);
+}
+
+.attachment details pre {
+  /* The popup takes the width of its content. Width 0 with min-width 100% lets long log lines scroll
+     inside the preview instead of widening the popup. */
+  width: 0;
+  min-width: 100%;
+  box-sizing: border-box;
+  max-height: 200px;
+  overflow: auto;
+  background-color: var(--jw-light-gray);
+  padding: 6px;
+  font-size: 0.75rem;
+  white-space: pre;
+}
+
+.collecting {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* A rotating ring. A transform animation keeps turning while the page is busy taking the screenshot. */
+.spinner {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--jw-light-medium-gray);
+  border-top-color: var(--jw-action-blue);
+  border-radius: 50%;
+  animation: report-spinner 0.8s linear infinite;
+}
+
+@keyframes report-spinner {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.thumbnail {
+  width: 120px;
+  border: 1px solid var(--jw-medium-gray);
+  cursor: zoom-in;
+}
+
+.thumbnail.enlarged {
+  width: 100%;
+  max-width: 600px;
+  cursor: zoom-out;
 }
 
 .file-list {
   list-style: none;
   padding: 0;
-  margin-top: 5px;
-  font-size: 0.8rem;
-  color: var(--jw-dark-gray);
+  margin: 2px 0;
 }
 
 .file-list li {

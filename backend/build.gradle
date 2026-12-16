@@ -20,12 +20,15 @@ def jdkExports = [
         "--add-exports", "jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED",
 ]
 
-version = '2.4.3'
+version = '2.5.0'
 group = 'at.jku.ssw'
 
 application {
     mainClass = "at.jku.ssw.wsdebug.MainKt"
 }
+
+// The JUnit version of both test suites (unit and integration tests, see "testing" below).
+def junitVersion = '5.9.0'
 
 repositories {
     mavenCentral()
@@ -56,7 +59,7 @@ dependencies {
     // implementation files("${System.getProperty('java.home')}/../lib/tools.jar")
 
     // # JUnit
-    testImplementation 'org.junit.jupiter:junit-jupiter:5.9.0'
+    testImplementation "org.junit.jupiter:junit-jupiter:$junitVersion"
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     // testImplementation group: 'junit', name: 'junit', version: '4.13.1'
 
@@ -64,7 +67,7 @@ dependencies {
     implementation 'com.github.michaelgantman:MgntUtils:1.6.0.3'
 
     // # Java Version Printing
-    implementation 'com.github.NeonMika:neon-util:v0.0.5'
+    implementation 'com.github.NeonMika:neon-util:v0.1.0'
 }
 
 /*
@@ -107,15 +110,69 @@ tasks.withType(Test) {
     }
 }
 
-additionalTestJdks.each { version ->
-    tasks.register("testOnJDK${version.asInt()}", Test) {
-        javaLauncher = javaToolchains.launcherFor {
-            languageVersion.set(version)
+/*
+ The backend has two test suites:
+ - `test` (src/test): unit tests, which check specific methods in specific classes.
+ - `integrationTest` (src/integrationTest): integration tests, which compile and run whole Java programs
+   through the backend and check several results at once.
+ Gradle's JVM Test Suite plugin, which is part of Gradle, gives the second suite its own source folders,
+ dependency configurations, and a Test task named after it.
+ */
+testing {
+    suites {
+        integrationTest(JvmTestSuite) {
+            // Without a version, a new suite brings Gradle's own default JUnit version instead of the unit tests' one.
+            useJUnitJupiter(junitVersion)
+            dependencies {
+                implementation project()
+            }
         }
-        testClassesDirs = sourceSets.test.output.classesDirs
-        classpath = sourceSets.test.runtimeClasspath
-        description = "Runs the tests using JDK $version"
     }
+}
+
+configurations {
+    // Integration tests use the same libraries as the unit tests (JUnit) and the backend (Jackson, ...).
+    integrationTestImplementation.extendsFrom testImplementation
+    integrationTestRuntimeOnly.extendsFrom testRuntimeOnly
+}
+
+// Kotlin treats a new source set as a separate module, which may not use the backend's `internal` declarations
+// (such as isTcpPortAvailable) or smart-cast its properties. The unit tests are associated with the main code
+// automatically; associating the integration tests as well lets them see the backend as the unit tests do.
+kotlin.target.compilations.integrationTest.associateWith(kotlin.target.compilations.main)
+
+// The test suites that run on every JDK; one per-JDK task is registered for each,
+// for example testOnJDK27 and integrationTestOnJDK27.
+def testSourceSets = [sourceSets.test, sourceSets.integrationTest]
+
+additionalTestJdks.each { version ->
+    testSourceSets.each { sourceSet ->
+        tasks.register("${sourceSet.name}OnJDK${version.asInt()}", Test) {
+            javaLauncher = javaToolchains.launcherFor {
+                languageVersion.set(version)
+            }
+            testClassesDirs = sourceSet.output.classesDirs
+            classpath = sourceSet.runtimeClasspath
+            description = "Runs the ${sourceSet.name} suite using JDK $version"
+            if (version.asInt() >= 26) {
+                // JDK 26 only warns when code changes a final field through reflection (JEP 500);
+                // a future JDK will block it. "deny" makes the tests fail now instead (JW-879).
+                jvmArgs "--illegal-final-field-mutation=deny"
+            }
+        }
+    }
+}
+
+// Integration tests are slow because each one starts the program it tests in a JVM of its own. Gradle can run
+// test classes in parallel JVMs ("forks"); half the processors, at most 4, keeps the machine usable and bounds
+// the memory that the forks and their debugged programs use. The unit tests are fast and stay in one JVM.
+def integrationTestForks = Math.min(4, Math.max(1, Runtime.runtime.availableProcessors().intdiv(2)))
+tasks.withType(Test).matching { it.name.startsWith("integrationTest") }.configureEach {
+    maxParallelForks = integrationTestForks
+    // The integration tests run against the backend JAR in build/libs, the folder into which the root build's
+    // copyRuntimeLibrariesToLib copies the libraries. Gradle refuses to run two tasks that share a folder in an
+    // undeclared order, which broke `gradlew clean build` (JW-945); copying first keeps build/libs complete.
+    dependsOn "copyRuntimeLibrariesToLib"
 }
 
 test { // Tests only with current jdk
@@ -127,9 +184,10 @@ tasks.run {
     jvmArgs = jdkExports
 }
 
-check { // test all LTS jdks
-    dependsOn releaseTestJdks.collect { version ->
-        tasks.named("testOnJDK${version.asInt()}")
+check { // both suites on the default JDK and on all LTS JDKs and the latest JDK
+    dependsOn tasks.named("integrationTest")
+    dependsOn releaseTestJdks.collectMany { version ->
+        testSourceSets.collect { sourceSet -> tasks.named("${sourceSet.name}OnJDK${version.asInt()}") }
     }
 }
 

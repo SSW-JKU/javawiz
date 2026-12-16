@@ -1,5 +1,6 @@
 import type { DataStructureGraphNode } from './dataStructureGraph'
 import type { HeapObject, Var } from '../../dto/TraceState'
+import { sourceClassName } from '../../helpers/Common.ts'
 
 /**
  * Returns heap objects whose exact runtime type is selected, ordered by object ID.
@@ -71,7 +72,7 @@ export function formatMissingFields (missingFields: readonly MissingFieldsByClas
     return ''
   }
   const details = missingFields
-    .map(({ className, fieldNames }) => `${className}: ${fieldNames.join(', ')}`)
+    .map(({ className, fieldNames }) => `${sourceClassName(className)}: ${fieldNames.join(', ')}`)
     .join('; ')
   return `Cannot visualize classes with missing fields (${details}). Check the configured field names.`
 }

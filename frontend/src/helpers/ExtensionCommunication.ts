@@ -3,6 +3,7 @@ import {
   ConsoleLine,
   ExtensionToFrontendMessage,
   FrontendToExtensionMessage,
+  GetDiagnosticsResponseData,
   GetFileContentsResponseData,
   Response
 } from '@Shared/Protocol'
@@ -47,6 +48,15 @@ export class ExtensionCommunication {
     }
     console.log({ response })
     return (response.data as GetFileContentsResponseData)!
+  }
+
+  /** Asks the VS Code extension or IntelliJ plugin for its version and log of the current session. */
+  public static async sendGetDiagnostics (): Promise<GetDiagnosticsResponseData> {
+    const response = await this.send({ kind: 'getDiagnostics' })
+    if (response.result !== 'SUCCESS' || !response.data) {
+      throw new Error(`The IDE integration sent no diagnostics: ${response.error ?? response.result}`)
+    }
+    return response.data as GetDiagnosticsResponseData
   }
 
   public static sendSetConsoleEnabled (enabled: boolean) {

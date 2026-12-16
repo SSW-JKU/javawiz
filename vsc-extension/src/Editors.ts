@@ -92,7 +92,7 @@ export class Editors implements vscode.Disposable {
       if(!uri) {
         if(!this.warned) {
           vscode.window.showWarningMessage(`Could not find text document: ${this.highlightedLocalUri}`)
-          this.warned = false
+          this.warned = true
         }
         return
       }

@@ -57,6 +57,11 @@ type FeatureWarning = {
   readonly warnings: string[]
 }
 
+type SkippedFiles = {
+  readonly kind: 'SkippedFiles'
+  readonly files: string[]
+}
+
 type VisualizationExported = {
   readonly kind: 'VisualizationExported'
   readonly fileName: string
@@ -77,6 +82,7 @@ type NotificationType = ConnectionFailed
 | InvalidFileName
 | FileReadError
 | FeatureWarning
+| SkippedFiles
 | VisualizationExported
 
 export type Notification = {

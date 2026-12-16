@@ -50,13 +50,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef, toRef, watch } from 'vue'
 import { BaseType, select, Selection } from 'd3-selection'
 import { yCoordinatesByTreeRowAndDepth, setYCoordinatesByTreeRowAndDepth, treeRowWidths, setTreeRowWidths } from './state'
 import VizSetting from '@/components/VizSetting.vue'
 import ClassCheckboxGroup from '../ClassCheckboxGroup.vue'
 import SvgDefinitions from '@/helpers/SvgDefinitions.vue'
-import { HTML, LAYOUT, LOCAL_STORAGE } from './constants'
+import { HTML, LAYOUT } from './constants'
 import { drawTreeNodeBoxes, drawChildFieldPointers, drawVariablePointers } from './drawing'
 import { processChildren, createTreeNodeBoxesAndChildFieldPointers, createVariablePointers } from './preprocessing'
 import { CSS, SVG } from '../constants'
@@ -64,28 +64,29 @@ import { getDataStructureGraph, removeChildren } from '../utils'
 import { reconcileClassSelections } from '../classSelection'
 import { findMissingFieldsByClass, formatMissingFields, getNodesOfTypes } from '../preprocessing-utils'
 import { calcTreeWidth } from './layout'
-import { HoverSynchronizer } from '@/hover/HoverSynchronizer'
-import { HoverInfo } from '@/hover/types'
+import { conventionHighlightRule } from '@/hover/conventionHighlightRule'
+import { useHighlights } from '@/hover/hoverState'
 import { useVisualizationStore } from '@/store/VisualizationStore'
 import { useGeneralStore } from '@/store/GeneralStore'
+import { useSettingsStore } from '@/store/SettingsStore'
 import { getCoordinatesOfChange } from './node-utils'
 import { ViewZoom } from '@/helpers/zooming'
 
 const visualizationStore = useVisualizationStore()
 
-const leftName = ref(localStorage.getItem(LOCAL_STORAGE.leftName) || 'left')
-const rightName = ref(localStorage.getItem(LOCAL_STORAGE.rightName) || 'right')
-const valueName = ref(localStorage.getItem(LOCAL_STORAGE.valueName) || 'val')
-const parentName = ref(localStorage.getItem(LOCAL_STORAGE.parentName) || 'parent')
+// The field-name inputs change the saved settings through these refs.
+const treeSettings = useSettingsStore().tree
+const leftName = toRef(treeSettings, 'leftName')
+const rightName = toRef(treeSettings, 'rightName')
+const valueName = toRef(treeSettings, 'valueName')
+const parentName = toRef(treeSettings, 'parentName')
 const viewZoom = new ViewZoom(`#${HTML.ids.tree}`)
 const svg = shallowRef(select(`#${HTML.ids.treeSvg}`))
-const hoveredInfos = ref<HoverInfo[]>([])
 
 const generalStore = useGeneralStore()
 const compiledClasses = generalStore.debugger.getCompiledClasses()
-const stateIndex = computed(() => generalStore.currentTraceData?.processedTraceState?.stateIndex ?? 0)
-const traceState = computed(() => generalStore.currentTraceData?.processedTraceState)
-const firstState = computed(() => generalStore.currentTraceData!.firstTraceState!)
+const stateIndex = computed(() => generalStore.currentTraceData?.stateIndex ?? 0)
+const traceState = computed(() => generalStore.currentTraceData!.processedTraceState)
 const selectedTreeClassNames = ref<string[]>([])
 const selectedNodeClassNames = ref<string[]>([])
 const selectedTreeClassNameSet = computed<ReadonlySet<string>>(() => new Set(selectedTreeClassNames.value))
@@ -110,8 +111,8 @@ const cssVariables = {
   '--pointer-parent-font-family': CSS.pointer.parent.fontFamily,
   '--pointer-name-font-family': CSS.pointer.name.fontFamily
 }
-function redraw (hoveredInfos: HoverInfo[] = []) {
-  const { rootDataStructureGraphNode, heapContentDataStructureGraphNodes } = getDataStructureGraph(stateIndex.value, traceState.value, firstState.value, undefined)
+function redraw () {
+  const { rootDataStructureGraphNode, heapContentDataStructureGraphNodes } = getDataStructureGraph(traceState.value)
 
   // get the tree node objects of the selected classes
   const trees = getNodesOfTypes(heapContentDataStructureGraphNodes, selectedTreeClassNameSet.value)
@@ -153,9 +154,9 @@ function redraw (hoveredInfos: HoverInfo[] = []) {
   drawTreeNodeBoxes(_svg, treeNodeBoxes, {
     leftName: leftName.value,
     rightName: rightName.value
-  }, hoveredInfos)
-  drawChildFieldPointers(_svg, childFieldPointers, hoveredInfos)
-  drawVariablePointers(_svg, variableToTreeNodePointers, hoveredInfos)
+  }, highlights.value)
+  drawChildFieldPointers(_svg, childFieldPointers, highlights.value)
+  drawVariablePointers(_svg, variableToTreeNodePointers, highlights.value)
 
   // get changed pointers and their coordinate
   const { x, y } = getCoordinatesOfChange(variableToTreeNodePointers, childFieldPointers)
@@ -164,26 +165,30 @@ function redraw (hoveredInfos: HoverInfo[] = []) {
   viewZoom.followChange(x, y, { width: SVG.cellWidth, height: 2 * SVG.cellHeight })
 }
 
-/** Applies a manual wrapper-class selection and redraws the mounted visualization. */
+/** Applies a manual wrapper-class selection, saves it as the user's choice, and redraws the mounted visualization. */
 function updateTreeClassNames (classNames: string[]) {
   selectedTreeClassNames.value = classNames
+  treeSettings.treeClassNames = [...classNames]
   if (isMounted) {
-    redraw(hoveredInfos.value)
+    redraw()
   }
 }
 
-/** Applies a manual node-class selection and redraws the mounted visualization. */
+/** Applies a manual node-class selection, saves it as the user's choice, and redraws the mounted visualization. */
 function updateNodeClassNames (classNames: string[]) {
   selectedNodeClassNames.value = classNames
+  treeSettings.nodeClassNames = [...classNames]
   if (isMounted) {
-    redraw(hoveredInfos.value)
+    redraw()
   }
 }
 
-function onHover (hoverInfos: HoverInfo[]) {
-  hoveredInfos.value = hoverInfos
-  redraw(hoveredInfos.value)
-}
+/** What this view colors because of the current hover; it follows the hovered elements and the trace state. */
+const highlights = useHighlights(conventionHighlightRule)
+watch(highlights, () => {
+  if (isMounted)
+    redraw()
+})
 function deleteViz () {
   removeChildren(`#${HTML.ids.treeNodes}`)
   removeChildren(`#${HTML.ids.childPointers}`)
@@ -193,41 +198,25 @@ function deleteViz () {
 watch(stateIndex, () => redraw())
 
 watch(compiledClasses, (classes) => {
-  // Reconcile only on compilation changes so a manually cleared group stays empty.
-  selectedTreeClassNames.value = reconcileClassSelections(selectedTreeClassNames.value, classes, 'tree')
-  selectedNodeClassNames.value = reconcileClassSelections(selectedNodeClassNames.value, classes, 'node')
+  // Start from the classes the user ticked, also in an earlier session: those the program has stay selected, and
+  // detection chooses when it has none of them. Detected classes are not saved, so a hand-picked class still
+  // applies when the user comes back to its program. Runs only when the compiled classes change (and when the view
+  // is shown), so a group the user cleared stays empty until the next compilation.
+  selectedTreeClassNames.value = reconcileClassSelections(treeSettings.treeClassNames, classes, 'tree')
+  selectedNodeClassNames.value = reconcileClassSelections(treeSettings.nodeClassNames, classes, 'node')
 
   if (isMounted) {
-    redraw(hoveredInfos.value)
+    redraw()
   }
 }, { immediate: true })
 
-watch(leftName, () => {
-  redraw()
-
-  localStorage.setItem(LOCAL_STORAGE.leftName, leftName.value)
-}
-)
-watch(rightName, () => {
-  localStorage.setItem(LOCAL_STORAGE.rightName, rightName.value)
-  redraw()
-})
-watch(valueName, () => {
-  localStorage.setItem(LOCAL_STORAGE.valueName, valueName.value)
-  redraw()
-})
-watch(parentName, () => {
-  localStorage.setItem(LOCAL_STORAGE.parentName, parentName.value)
-  redraw()
-})
+watch([leftName, rightName, valueName, parentName], () => redraw())
 
 onMounted(() => {
   isMounted = true
   // selection was empty when component was created, since template was not inserted yet
   svg.value = select(`#${HTML.ids.treeSvg}`)
   viewZoom.attach(svg.value.node() as SVGSVGElement)
-
-  HoverSynchronizer.onHover(onHover)
 
   viewZoom.observeViewport(document.getElementById(HTML.ids.parentDiv)!, () => LAYOUT.svgWidth)
   // delete old visualization
@@ -240,7 +229,6 @@ onMounted(() => {
 onUnmounted(() => {
   isMounted = false
   viewZoom.detach()
-  HoverSynchronizer.removeOnHover(onHover)
 })
 </script>
 
@@ -321,16 +309,22 @@ onUnmounted(() => {
     width: 100%;
   }
 
-  :deep(.highlighted) {
-    fill: var(--jw-object-hover);
+  :deep(.highlighted), :deep(.highlighted-ref rect) {
+    fill: var(--jw-highlight-background);
   }
 
-  :deep(.highlighted-ref rect) {
-    fill: var(--jw-referenced-object-hover);
+  :deep(rect.hovered), :deep(.hovered-ref rect) {
+    fill: var(--jw-hovered-background);
   }
 
   :deep(.highlighted-pointer), :deep(.highlighted-pointer line) {
-    stroke: var(--jw-object-accent);
-    color: var(--jw-object-accent);
+    stroke: var(--jw-highlight-edge);
+    color: var(--jw-highlight-edge);
+  }
+
+  /* The pointer of a hovered variable or field stays orange, also when it is highlighted for another reason. */
+  :deep(.hovered-pointer), :deep(.hovered-pointer line) {
+    stroke: var(--jw-hovered-edge);
+    color: var(--jw-hovered-edge);
   }
 </style>

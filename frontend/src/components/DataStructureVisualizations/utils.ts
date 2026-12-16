@@ -1,5 +1,5 @@
 import { select } from 'd3-selection'
-import { HeapItem, LoadedClass, ProcessedTraceState, StackFrame, TraceState } from '@/dto/TraceState'
+import { ProcessedTraceState } from '@/dto/TraceState'
 import { buildDataStructureGraph } from './dataStructureGraph'
 
 /**
@@ -31,27 +31,17 @@ export function removeChildren (selector: string) {
 }
 
 /**
- * Builds the data-structure graph of the given trace state (see `buildDataStructureGraph`). Uses the
- * classes, stack and heap after execution of `traceState`, or those of `firstState` for state 0.
+ * Builds the data-structure graph of the shown trace state (see `buildDataStructureGraph`) from its classes, stack,
+ * and heap after execution. At the first state these mark everything as new, as in every other view.
  */
 export function getDataStructureGraph (
-  stateIndex: number,
-  traceState: ProcessedTraceState | undefined,
-  firstState: TraceState,
+  traceState: ProcessedTraceState,
   onlyCurrentStackFrame?: boolean
 ) {
-  let loadedClasses: LoadedClass[]
-  let stack: StackFrame[]
-  let heap: HeapItem[]
-  // choose stack and heap from firstTrace or normal traceState
-  if (stateIndex !== 0 && traceState) {
-    loadedClasses = traceState.loadedClassesAfterExecution
-    stack = traceState.stackAfterExecution
-    heap = traceState.heapAfterExecution
-  } else {
-    loadedClasses = firstState.loadedClasses
-    stack = firstState.stack
-    heap = firstState.heap
-  }
-  return buildDataStructureGraph(loadedClasses, stack, heap, onlyCurrentStackFrame)
+  return buildDataStructureGraph(
+    traceState.loadedClassesAfterExecution,
+    traceState.stackAfterExecution,
+    traceState.heapAfterExecution,
+    onlyCurrentStackFrame
+  )
 }
