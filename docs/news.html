@@ -10,6 +10,9 @@
   <style>
     [hidden] { display: none !important; }
     [data-news] { scroll-margin-top: 1rem; overflow-wrap: anywhere; }
+    /* A "#" after a hovered or focused heading shows that it is a link; as CSS content, it is not copied with the text. */
+    .heading-link::after { content: "#"; margin-left: 0.5rem; color: #9ca3af; opacity: 0; }
+    .heading-link:hover::after, .heading-link:focus::after { opacity: 1; }
     .news-content > * + * { margin-top: 1rem; }
     .news-content { line-height: 1.75; }
     .news-content a { color: #2563eb; text-decoration: underline; }
@@ -19,6 +22,7 @@
     .news-content pre { overflow-x: auto; padding: 1rem; background: #f3f4f6; }
     .news-content blockquote { border-left: 3px solid #93c5fd; padding-left: 1rem; }
     .news-content table { display: block; overflow-x: auto; }
+    .news-content img, .news-content video { max-width: 100%; height: auto; }
     .news-content th, .news-content td { border: 1px solid #d1d5db; padding: .5rem; }
   </style>
 </head>
@@ -35,7 +39,7 @@
     <noscript><p class="mb-6">Enable JavaScript to expand articles.</p></noscript>
     <div class="space-y-6">
       <article id="2026-12-16-javawiz-2-5-0" class="bg-white rounded-xl shadow-sm border border-gray-200 p-6" data-news>
-          <h2 class="text-2xl font-bold text-gray-900 mb-2">JavaWiz 2.5.0: Rehauled and unified highlighting in views, cleaner step-by-step constructors, and persistent setting storage</h2>
+          <h2 class="text-2xl font-bold text-gray-900 mb-2"><a href="#2026-12-16-javawiz-2-5-0" class="heading-link hover:text-blue-600">JavaWiz 2.5.0: Rehauled and unified highlighting in views, cleaner step-by-step constructors, and persistent setting storage</a></h2>
           <time datetime="2026-12-16" class="block text-sm text-gray-500 mb-4">2026-12-16</time>
           <p class="text-gray-700 leading-relaxed" data-preview>JavaWiz 2.5.0 correctly highlights the same things in every view when you point at them, shows step by step how an object is constructed, and remembers your settings. Pointing at a variable, object, method, or class now highlights in the same way in every view: the element under the mouse turns orange, and everything that belongs to it turns green. The Memory View, Tabular View, List View, Tree View, and Sequence Diagram View all follow this convention. …</p>
           <div id="2026-12-16-javawiz-2-5-0-content" class="news-content text-gray-700" data-content hidden><p>JavaWiz 2.5.0 correctly highlights the same things in every view when you point at them, shows step by step how an object is constructed, and remembers your settings.</p>
@@ -60,7 +64,7 @@
           <a href="changelog.html#version-2-5-0" class="inline-block mt-4 ml-4 text-blue-600 underline font-semibold">All changes in 2.5.0</a>
         </article>
 <article id="2026-11-19-javawiz-2-4-3" class="bg-white rounded-xl shadow-sm border border-gray-200 p-6" data-news>
-          <h2 class="text-2xl font-bold text-gray-900 mb-2">JavaWiz 2.4.3: Improved plugin and extension console + Improved testing environment</h2>
+          <h2 class="text-2xl font-bold text-gray-900 mb-2"><a href="#2026-11-19-javawiz-2-4-3" class="heading-link hover:text-blue-600">JavaWiz 2.4.3: Improved plugin and extension console + Improved testing environment</a></h2>
           <time datetime="2026-11-19" class="block text-sm text-gray-500 mb-4">2026-11-19</time>
           <p class="text-gray-700 leading-relaxed" data-preview>JavaWiz 2.4.3 makes the console of your program easier to follow in IntelliJ IDEA and Visual Studio Code, and makes JavaWiz shut down cleanly. When new output appears, IntelliJ IDEA opens the JavaWiz I/O window and Visual Studio Code shows the JavaWiz I/O terminal, even if you closed or hid it before. When your program waits for input, every console now says so clearly. …</p>
           <div id="2026-11-19-javawiz-2-4-3-content" class="news-content text-gray-700" data-content hidden><p>JavaWiz 2.4.3 makes the console of your program easier to follow in IntelliJ IDEA and Visual Studio Code, and makes JavaWiz shut down cleanly.</p>
@@ -74,7 +78,7 @@ Steps that take longer than 10 seconds, for example a long calculation, now fini
           <a href="changelog.html#version-2-4-3" class="inline-block mt-4 ml-4 text-blue-600 underline font-semibold">All changes in 2.4.3</a>
         </article>
 <article id="2026-11-18-javawiz-2-4-2" class="bg-white rounded-xl shadow-sm border border-gray-200 p-6" data-news>
-          <h2 class="text-2xl font-bold text-gray-900 mb-2">JavaWiz 2.4.2: a clearer Memory View, better data-structure views, and search in the Event History View</h2>
+          <h2 class="text-2xl font-bold text-gray-900 mb-2"><a href="#2026-11-18-javawiz-2-4-2" class="heading-link hover:text-blue-600">JavaWiz 2.4.2: a clearer Memory View, better data-structure views, and search in the Event History View</a></h2>
           <time datetime="2026-11-18" class="block text-sm text-gray-500 mb-4">2026-11-18</time>
           <p class="text-gray-700 leading-relaxed" data-preview>JavaWiz 2.4.2 makes the Memory View easier to follow, improves the List View and Tree View, and lets you search the Event History View for lines of your code. The Memory View shows what changed (again): We restored JavaWiz&#x27;s behavior that changed variables, fields, array elements, and strings are drawn in red. We newly added that freshly created objects stand out with a red header and border. …</p>
           <div id="2026-11-18-javawiz-2-4-2-content" class="news-content text-gray-700" data-content hidden><p>JavaWiz 2.4.2 makes the <strong>Memory View</strong> easier to follow, improves the <strong>List View</strong> and <strong>Tree View</strong>, and lets you search the <strong>Event History View</strong> for lines of your code.</p>
@@ -91,7 +95,7 @@ To see which Java installation JavaWiz runs on, click "developed @ JKU" in the t
           <a href="changelog.html#version-2-4-2" class="inline-block mt-4 ml-4 text-blue-600 underline font-semibold">All changes in 2.4.2</a>
         </article>
 <article id="2026-11-08-javawiz-2-4-1" class="bg-white rounded-xl shadow-sm border border-gray-200 p-6" data-news>
-          <h2 class="text-2xl font-bold text-gray-900 mb-2">JavaWiz 2.4.1 release notes</h2>
+          <h2 class="text-2xl font-bold text-gray-900 mb-2"><a href="#2026-11-08-javawiz-2-4-1" class="heading-link hover:text-blue-600">JavaWiz 2.4.1 release notes</a></h2>
           <time datetime="2026-11-08" class="block text-sm text-gray-500 mb-4">2026-11-08</time>
           <p class="text-gray-700 leading-relaxed" data-preview>JavaWiz 2.4.1 is a small update that fixes a few problems with the data-structure views. The Array View no longer stays empty when a program has static array fields. This happened most often in Visual Studio Code. …</p>
           <div id="2026-11-08-javawiz-2-4-1-content" class="news-content text-gray-700" data-content hidden><p>JavaWiz 2.4.1 is a small update that fixes a few problems with the data-structure views.</p>
@@ -102,7 +106,7 @@ To see which Java installation JavaWiz runs on, click "developed @ JKU" in the t
           <a href="changelog.html#version-2-4-1" class="inline-block mt-4 ml-4 text-blue-600 underline font-semibold">All changes in 2.4.1</a>
         </article>
 <article id="2026-11-04-javawiz-2-4-0" class="bg-white rounded-xl shadow-sm border border-gray-200 p-6" data-news>
-          <h2 class="text-2xl font-bold text-gray-900 mb-2">JavaWiz 2.4.0: Java 27 fixes, improved multi-main handling, better Stream View and Memory View, and design improvements</h2>
+          <h2 class="text-2xl font-bold text-gray-900 mb-2"><a href="#2026-11-04-javawiz-2-4-0" class="heading-link hover:text-blue-600">JavaWiz 2.4.0: Java 27 fixes, improved multi-main handling, better Stream View and Memory View, and design improvements</a></h2>
           <time datetime="2026-11-04" class="block text-sm text-gray-500 mb-4">2026-11-04</time>
           <p class="text-gray-700 leading-relaxed" data-preview>JavaWiz 2.4.0 fixes various Java 27 problems, improves IntelliJ&#x27;s multi-main handling and makes the Stream View and the Memory View far more reliable. On Java 27, there was a deprecation in javac that led to a crash when compiling user programs. In addition to that, JavaWiz could stop at the first String.format or printf and wrongly report that the program was waiting for input while it was actually processing. …</p>
           <div id="2026-11-04-javawiz-2-4-0-content" class="news-content text-gray-700" data-content hidden><p>JavaWiz 2.4.0 fixes various Java 27 problems, improves IntelliJ's multi-main handling and makes the <strong>Stream View</strong> and the <strong>Memory View</strong> far more reliable.</p>
@@ -119,7 +123,7 @@ Visualizations no longer start partly covered by the navigation buttons, and ref
           <a href="changelog.html#version-2-4-0" class="inline-block mt-4 ml-4 text-blue-600 underline font-semibold">All changes in 2.4.0</a>
         </article>
 <article id="2026-10-27-javawiz-2-3-1-release-notes" class="bg-white rounded-xl shadow-sm border border-gray-200 p-6" data-news>
-          <h2 class="text-2xl font-bold text-gray-900 mb-2">JavaWiz 2.3.1 release notes</h2>
+          <h2 class="text-2xl font-bold text-gray-900 mb-2"><a href="#2026-10-27-javawiz-2-3-1-release-notes" class="heading-link hover:text-blue-600">JavaWiz 2.3.1 release notes</a></h2>
           <time datetime="2026-10-27" class="block text-sm text-gray-500 mb-4">2026-10-27</time>
           <p class="text-gray-700 leading-relaxed" data-preview>JavaWiz 2.3.1 fixes a problem that prevented programs from running with Java 27. If you saw an error mentioning “endPositions,” this update should resolve it. The Memory View now collapses the args array by default to keep the display clearer. …</p>
           <div id="2026-10-27-javawiz-2-3-1-release-notes-content" class="news-content text-gray-700" data-content hidden><p>JavaWiz 2.3.1 fixes a problem that prevented programs from running with Java 27. If you saw an error mentioning “endPositions,” this update should resolve it.</p>
@@ -129,7 +133,7 @@ Visualizations no longer start partly covered by the navigation buttons, and ref
           <a href="changelog.html#version-2-3-1" class="inline-block mt-4 ml-4 text-blue-600 underline font-semibold">All changes in 2.3.1</a>
         </article>
 <article id="2026-10-12-javawiz-2-3-0" class="bg-white rounded-xl shadow-sm border border-gray-200 p-6" data-news>
-          <h2 class="text-2xl font-bold text-gray-900 mb-2">JavaWiz 2.3.0: Clearer views, easier exploration</h2>
+          <h2 class="text-2xl font-bold text-gray-900 mb-2"><a href="#2026-10-12-javawiz-2-3-0" class="heading-link hover:text-blue-600">JavaWiz 2.3.0: Clearer views, easier exploration</a></h2>
           <time datetime="2026-10-12" class="block text-sm text-gray-500 mb-4">2026-10-12</time>
           <p class="text-gray-700 leading-relaxed" data-preview>JavaWiz 2.3.0 is here, bringing clearer visualizations and practical improvements for learning, teaching, and exploring Java. Whether you’re following your first program or explaining a complex example to a class, this release makes it easier to see what your code is doing. The Memory View gives you more control over how much detail you see, including separate options for looking inside Java’s built-in data structures. …</p>
           <div id="2026-10-12-javawiz-2-3-0-content" class="news-content text-gray-700" data-content hidden><p>JavaWiz 2.3.0 is here, bringing clearer visualizations and practical improvements for learning, teaching, and exploring Java. Whether you’re following your first program or explaining a complex example to a class, this release makes it easier to see what your code is doing.</p>
@@ -142,7 +146,7 @@ Visualizations no longer start partly covered by the navigation buttons, and ref
           <a href="changelog.html#version-2-3-0" class="inline-block mt-4 ml-4 text-blue-600 underline font-semibold">All changes in 2.3.0</a>
         </article>
 <article id="2026-09-13-welcome-to-javawiz-news" class="bg-white rounded-xl shadow-sm border border-gray-200 p-6" data-news>
-          <h2 class="text-2xl font-bold text-gray-900 mb-2">Welcome to JavaWiz News</h2>
+          <h2 class="text-2xl font-bold text-gray-900 mb-2"><a href="#2026-09-13-welcome-to-javawiz-news" class="heading-link hover:text-blue-600">Welcome to JavaWiz News</a></h2>
           <time datetime="2026-09-13" class="block text-sm text-gray-500 mb-4">2026-09-13</time>
           <p class="text-gray-700 leading-relaxed" data-preview>JavaWiz now has a News section on javawiz.net. You can find the latest articles on our homepage. Open the News page to browse the full archive. …</p>
           <div id="2026-09-13-welcome-to-javawiz-news-content" class="news-content text-gray-700" data-content hidden><p>JavaWiz now has a News section on javawiz.net. You can find the latest articles on our homepage. Open the News page to browse the full archive.</p>
