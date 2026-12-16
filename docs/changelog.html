@@ -7,6 +7,30 @@
   <title>JavaWiz Changelog</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Clicking a version heading scrolls it smoothly to the top, unless the reader asked for reduced motion. */
+    @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+    section[id] { scroll-margin-top: 1.5rem; }
+    /* A "#" after a hovered or focused heading shows that it is a link; as CSS content, it is not copied with the text. */
+    .version-link::after { content: "#"; margin-left: 0.5rem; color: #9ca3af; opacity: 0; }
+    .version-link:hover::after, .version-link:focus::after { opacity: 1; }
+  </style>
+  <script>
+    // A shared link such as changelog.html#version-2-5-0 should open with that heading at the top at once.
+    // Without this, the smooth scrolling above also applies to the browser's first jump, so the page
+    // opens at the top and animates far down while the Tailwind script above is still styling it.
+    // ResizeObserver reports each change of the page's size while it is styled; show the heading
+    // instantly each time, until the reader scrolls or 3 seconds pass.
+    if (location.hash) {
+      const observer = new ResizeObserver(() => {
+        document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView({ behavior: 'instant' });
+      });
+      const stop = () => observer.disconnect();
+      addEventListener('DOMContentLoaded', () => observer.observe(document.body));
+      for (const type of ['wheel', 'touchstart', 'keydown', 'mousedown']) addEventListener(type, stop, { once: true, passive: true });
+      setTimeout(stop, 3000);
+    }
+  </script>
 </head>
 
 <body class="bg-gray-50 text-gray-900">
@@ -26,8 +50,8 @@
 
   <main class="container mx-auto px-4 py-12">
     <div class="max-w-4xl mx-auto bg-white rounded-xl shadow-lg p-8 space-y-8">
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 2.5.0</h2>
+        <section id="version-2-5-0" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-2-5-0" class="version-link hover:text-blue-600">Version 2.5.0</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2026-12-16</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-299" class="text-blue-600 hover:text-blue-500">JW-299</a>: A class declared a second time in the workspace is left out with a warning instead of making runs fail</li>
@@ -153,8 +177,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-951" class="text-blue-600 hover:text-blue-500">JW-951</a>: jw-publish checks the release&#x27;s issues, their titles, and the release build before publishing</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 2.4.3</h2>
+        <section id="version-2-4-3" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-2-4-3" class="version-link hover:text-blue-600">Version 2.4.3</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2026-11-19</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-762" class="text-blue-600 hover:text-blue-500">JW-762</a>: Document that error reports from a sandbox IDE reach the Marketplace Exceptions tab with a delay</li>
@@ -177,8 +201,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-787" class="text-blue-600 hover:text-blue-500">JW-787</a>: Publish releases to the public GitHub repository through an automatically merged pull request from branch vX.Y.Z</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 2.4.2</h2>
+        <section id="version-2-4-2" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-2-4-2" class="version-link hover:text-blue-600">Version 2.4.2</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2026-11-18</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-504" class="text-blue-600 hover:text-blue-500">JW-504</a>: History DSL: Search executed source lines by text substring</li>
@@ -241,8 +265,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-770" class="text-blue-600 hover:text-blue-500">JW-770</a>: Check the Fix Version again when resolving an issue on the main branch</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 2.4.1</h2>
+        <section id="version-2-4-1" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-2-4-1" class="version-link hover:text-blue-600">Version 2.4.1</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2026-11-08</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-699" class="text-blue-600 hover:text-blue-500">JW-699</a>: Update website copyright year to 2026</li>
@@ -251,8 +275,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-703" class="text-blue-600 hover:text-blue-500">JW-703</a>: List and Tree views break stepping when a static field points to a node</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 2.4.0</h2>
+        <section id="version-2-4-0" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-2-4-0" class="version-link hover:text-blue-600">Version 2.4.0</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2026-11-04</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-255" class="text-blue-600 hover:text-blue-500">JW-255</a>: Navigation buttons overlap visualizations</li>
@@ -304,8 +328,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-698" class="text-blue-600 hover:text-blue-500">JW-698</a>: Release JavaWiz 2.4.0</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 2.3.1</h2>
+        <section id="version-2-3-1" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-2-3-1" class="version-link hover:text-blue-600">Version 2.3.1</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2026-10-27</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-260" class="text-blue-600 hover:text-blue-500">JW-260</a>: collapse args in heap by default</li>
@@ -319,8 +343,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-644" class="text-blue-600 hover:text-blue-500">JW-644</a>: Release JavaWiz 2.3.1</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 2.3.0</h2>
+        <section id="version-2-3-0" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-2-3-0" class="version-link hover:text-blue-600">Version 2.3.0</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2026-10-12</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-40" class="text-blue-600 hover:text-blue-500">JW-40</a>: Make build and release scripts OS-independent</li>
@@ -406,8 +430,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-633" class="text-blue-600 hover:text-blue-500">JW-633</a>: Remove stale bundled assets when rebuilding IDE integrations</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 2.2.0</h2>
+        <section id="version-2-2-0" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-2-2-0" class="version-link hover:text-blue-600">Version 2.2.0</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2026-08-21</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-541" class="text-blue-600 hover:text-blue-500">JW-541</a>: IntelliJ plugin 2.1.3 cannot load JBCefBrowser on IntelliJ IDEA 2026.2.1</li>
@@ -417,8 +441,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-545" class="text-blue-600 hover:text-blue-500">JW-545</a>: Document minimum JDK requirement</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 2.1.3</h2>
+        <section id="version-2-1-3" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-2-1-3" class="version-link hover:text-blue-600">Version 2.1.3</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2026-08-18</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-94" class="text-blue-600 hover:text-blue-500">JW-94</a>: Visualize multiple list/tree/node classes in list and tree visualization</li>
@@ -444,8 +468,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-538" class="text-blue-600 hover:text-blue-500">JW-538</a>: frontend build should store node and npm in user directory, not project directory</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 2.1.2</h2>
+        <section id="version-2-1-2" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-2-1-2" class="version-link hover:text-blue-600">Version 2.1.2</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2026-08-13</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-304" class="text-blue-600 hover:text-blue-500">JW-304</a>: Add frontend debug configurations for VS Code and IntelliJ</li>
@@ -461,15 +485,15 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-510" class="text-blue-600 hover:text-blue-500">JW-510</a>: Share repository skills across AI coding tools</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 2.1.1</h2>
+        <section id="version-2-1-1" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-2-1-1" class="version-link hover:text-blue-600">Version 2.1.1</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2026-06-29</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-497" class="text-blue-600 hover:text-blue-500">JW-497</a>: Fix stream visualization pane rendering and controls placement</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 2.1.0</h2>
+        <section id="version-2-1-0" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-2-1-0" class="version-link hover:text-blue-600">Version 2.1.0</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2026-06-29</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-469" class="text-blue-600 hover:text-blue-500">JW-469</a>: Read YouTrack release credentials from environment variables</li>
@@ -499,8 +523,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-495" class="text-blue-600 hover:text-blue-500">JW-495</a>: Remove redundant non-null assertions from backend tests</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 2.0.4</h2>
+        <section id="version-2-0-4" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-2-0-4" class="version-link hover:text-blue-600">Version 2.0.4</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2026-06-24</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-464" class="text-blue-600 hover:text-blue-500">JW-464</a>: Update website release date during the release pipeline</li>
@@ -510,8 +534,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-468" class="text-blue-600 hover:text-blue-500">JW-468</a>: Refresh repository descriptions and Serena knowledge after recent project changes</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 2.0.3</h2>
+        <section id="version-2-0-3" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-2-0-3" class="version-link hover:text-blue-600">Version 2.0.3</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2026-06-24</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-461" class="text-blue-600 hover:text-blue-500">JW-461</a>: Automate IntelliJ plugin publishing during releases</li>
@@ -519,8 +543,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-463" class="text-blue-600 hover:text-blue-500">JW-463</a>: IntelliJ-Plugin: Get rid of Verifier API compatibility violations</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 2.0.2</h2>
+        <section id="version-2-0-2" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-2-0-2" class="version-link hover:text-blue-600">Version 2.0.2</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2026-06-24</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-452" class="text-blue-600 hover:text-blue-500">JW-452</a>: IntelliJ Plugin: Show complete changelog and project links in change notes</li>
@@ -534,8 +558,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-460" class="text-blue-600 hover:text-blue-500">JW-460</a>: Website: Make public repository README more appealing to users</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 2.0.1</h2>
+        <section id="version-2-0-1" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-2-0-1" class="version-link hover:text-blue-600">Version 2.0.1</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2026-06-24</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-446" class="text-blue-600 hover:text-blue-500">JW-446</a>: IntelliJ-Plugin: Show Debug With JavaWiz only for active Java files</li>
@@ -546,8 +570,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-451" class="text-blue-600 hover:text-blue-500">JW-451</a>: Backend: Preserve input across hidden record constructor trace states</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 2.0.0</h2>
+        <section id="version-2-0-0" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-2-0-0" class="version-link hover:text-blue-600">Version 2.0.0</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2026-06-23</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-338" class="text-blue-600 hover:text-blue-500">JW-338</a>: IntelliJ Plugin</li>
@@ -639,23 +663,23 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-445" class="text-blue-600 hover:text-blue-500">JW-445</a>: Disable flaky backend OutOfMemory test</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.8.0</h2>
+        <section id="version-1-8-0" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-8-0" class="version-link hover:text-blue-600">Version 1.8.0</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2025-10-25</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-347" class="text-blue-600 hover:text-blue-500">JW-347</a>: Fix broken :backend:copyRuntimeLibrariesToLib introduced by Gradle version upgrade</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.7.9</h2>
+        <section id="version-1-7-9" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-7-9" class="version-link hover:text-blue-600">Version 1.7.9</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2025-10-24</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-142" class="text-blue-600 hover:text-blue-500">JW-142</a>: Publishing Script: Reduce code redundance</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-346" class="text-blue-600 hover:text-blue-500">JW-346</a>: Move build logic out of extension project into root project</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.7.8</h2>
+        <section id="version-1-7-8" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-7-8" class="version-link hover:text-blue-600">Version 1.7.8</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2025-10-22</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-331" class="text-blue-600 hover:text-blue-500">JW-331</a>: Array visualization shows same index indicator multiple times</li>
@@ -666,8 +690,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-342" class="text-blue-600 hover:text-blue-500">JW-342</a>: Upgrade Java (21), Kotlin (2.2.20) and Gradle (8.14) version</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.7.7</h2>
+        <section id="version-1-7-7" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-7-7" class="version-link hover:text-blue-600">Version 1.7.7</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2025-07-31</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-326" class="text-blue-600 hover:text-blue-500">JW-326</a>: Various Sequence Diagram Fixes</li>
@@ -676,8 +700,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-329" class="text-blue-600 hover:text-blue-500">JW-329</a>: Add info about publishing token management</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.7.6</h2>
+        <section id="version-1-7-6" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-7-6" class="version-link hover:text-blue-600">Version 1.7.6</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2025-05-14</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-320" class="text-blue-600 hover:text-blue-500">JW-320</a>: Remove duplicated Icons info in README.md</li>
@@ -687,8 +711,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-324" class="text-blue-600 hover:text-blue-500">JW-324</a>: Automatically create code release on GitHub after publish</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.7.5</h2>
+        <section id="version-1-7-5" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-7-5" class="version-link hover:text-blue-600">Version 1.7.5</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2025-04-30</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-227" class="text-blue-600 hover:text-blue-500">JW-227</a>: Bug Report Feature</li>
@@ -696,16 +720,16 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-319" class="text-blue-600 hover:text-blue-500">JW-319</a>: Add icon image to Visual Studio Code extension marketplace</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.7.4</h2>
+        <section id="version-1-7-4" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-7-4" class="version-link hover:text-blue-600">Version 1.7.4</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2025-04-28</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-315" class="text-blue-600 hover:text-blue-500">JW-315</a>: Make backend more quiet by reducing text amount (CompileRequest.toString(), ...)</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-317" class="text-blue-600 hover:text-blue-500">JW-317</a>: Fix extension error &quot;Activating extension &#x27;ssw-jku.javawiz&#x27; failed: require() of ES Module not supported.&quot;</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.7.3</h2>
+        <section id="version-1-7-3" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-7-3" class="version-link hover:text-blue-600">Version 1.7.3</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2025-04-28</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-290" class="text-blue-600 hover:text-blue-500">JW-290</a>: Migrate to composition API</li>
@@ -718,16 +742,16 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-313" class="text-blue-600 hover:text-blue-500">JW-313</a>: Put the HTML code for javawiz.net in the repository</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.7.2</h2>
+        <section id="version-1-7-2" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-7-2" class="version-link hover:text-blue-600">Version 1.7.2</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2025-02-03</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-302" class="text-blue-600 hover:text-blue-500">JW-302</a>: &quot;Auto inline methods&quot; in flowchart broken</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-303" class="text-blue-600 hover:text-blue-500">JW-303</a>: Rectangle that indicates method in flowchart is not wide enough</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.7.1</h2>
+        <section id="version-1-7-1" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-7-1" class="version-link hover:text-blue-600">Version 1.7.1</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2025-01-13</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-295" class="text-blue-600 hover:text-blue-500">JW-295</a>: Change changelog.md to CHANGELOG.md</li>
@@ -738,8 +762,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-301" class="text-blue-600 hover:text-blue-500">JW-301</a>: Test on latest JDK and LTS JDKs on build; provide testAll gradle task to test on all JDKs</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.7.0</h2>
+        <section id="version-1-7-0" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-7-0" class="version-link hover:text-blue-600">Version 1.7.0</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2025-01-07</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-154" class="text-blue-600 hover:text-blue-500">JW-154</a>: Do not show &quot;Wont Fix&quot; issues on release changelog.</li>
@@ -770,8 +794,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-291" class="text-blue-600 hover:text-blue-500">JW-291</a>: Extension: File loading unreliable</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.6.1</h2>
+        <section id="version-1-6-1" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-6-1" class="version-link hover:text-blue-600">Version 1.6.1</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2024-08-22</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-18" class="text-blue-600 hover:text-blue-500">JW-18</a>: Check the Java version of the user and give a warning if it&#x27;s too low</li>
@@ -788,8 +812,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-286" class="text-blue-600 hover:text-blue-500">JW-286</a>: Frontend extremely slow in development mode</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.6.0</h2>
+        <section id="version-1-6-0" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-6-0" class="version-link hover:text-blue-600">Version 1.6.0</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2024-07-24</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-139" class="text-blue-600 hover:text-blue-500">JW-139</a>: InViz: Pane should have correct height on first show</li>
@@ -839,8 +863,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-258" class="text-blue-600 hover:text-blue-500">JW-258</a>: Multifile Handling: Line highlighting broken in web editor</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.5.3</h2>
+        <section id="version-1-5-3" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-5-3" class="version-link hover:text-blue-600">Version 1.5.3</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2024-04-14</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-13" class="text-blue-600 hover:text-blue-500">JW-13</a>: Discuss future of web version</li>
@@ -853,8 +877,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-205" class="text-blue-600 hover:text-blue-500">JW-205</a>: Input Viz does not show anything</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.5.2</h2>
+        <section id="version-1-5-2" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-5-2" class="version-link hover:text-blue-600">Version 1.5.2</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2024-02-20</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-171" class="text-blue-600 hover:text-blue-500">JW-171</a>: Make internal class patterns modifiable</li>
@@ -863,15 +887,15 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-183" class="text-blue-600 hover:text-blue-500">JW-183</a>: InViz does not work</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.5.1</h2>
+        <section id="version-1-5-1" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-5-1" class="version-link hover:text-blue-600">Version 1.5.1</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2024-02-13</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-181" class="text-blue-600 hover:text-blue-500">JW-181</a>: Fix which panes are hidden by default</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.5.0</h2>
+        <section id="version-1-5-0" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-5-0" class="version-link hover:text-blue-600">Version 1.5.0</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2024-02-13</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-57" class="text-blue-600 hover:text-blue-500">JW-57</a>: Changes are currently calculated from trace state to trace state. Yet, after performing a STEP_OVER, STEP_OUT or RUN_TO_LINE, changes should be calculated across all relevant trace states.</li>
@@ -896,8 +920,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-176" class="text-blue-600 hover:text-blue-500">JW-176</a>: Flowcharts: to hide or not to hide variable overlay</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.4.4</h2>
+        <section id="version-1-4-4" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-4-4" class="version-link hover:text-blue-600">Version 1.4.4</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2023-10-04</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-146" class="text-blue-600 hover:text-blue-500">JW-146</a>: Slow changed detection for array cells in Trace#calculateProcessedTraceState</li>
@@ -907,15 +931,15 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-153" class="text-blue-600 hover:text-blue-500">JW-153</a>: Change DeskTest borders to better fit its new position</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.4.3</h2>
+        <section id="version-1-4-3" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-4-3" class="version-link hover:text-blue-600">Version 1.4.3</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2023-09-25</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-145" class="text-blue-600 hover:text-blue-500">JW-145</a>: Do not show sequence diagram icon yet</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.4.2</h2>
+        <section id="version-1-4-2" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-4-2" class="version-link hover:text-blue-600">Version 1.4.2</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2023-09-22</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-129" class="text-blue-600 hover:text-blue-500">JW-129</a>: Also print stderr and not only stdout during publish - and print them constantly</li>
@@ -923,8 +947,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-143" class="text-blue-600 hover:text-blue-500">JW-143</a>: Build script: Backend is not always copied to extension assets</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.4.1</h2>
+        <section id="version-1-4-1" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-4-1" class="version-link hover:text-blue-600">Version 1.4.1</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2023-09-21</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-130" class="text-blue-600 hover:text-blue-500">JW-130</a>: InViz: Use monospace at suitable locations</li>
@@ -938,8 +962,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-140" class="text-blue-600 hover:text-blue-500">JW-140</a>: print_changelog_from_youtrack.py should only consider resolved issues</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.4.0</h2>
+        <section id="version-1-4-0" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-4-0" class="version-link hover:text-blue-600">Version 1.4.0</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2023-09-21</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-26" class="text-blue-600 hover:text-blue-500">JW-26</a>: Create a knowledge base with important information</li>
@@ -975,8 +999,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-128" class="text-blue-600 hover:text-blue-500">JW-128</a>: Flowchart: Inline method render gets without completing</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.3.2</h2>
+        <section id="version-1-3-2" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-3-2" class="version-link hover:text-blue-600">Version 1.3.2</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2023-07-12</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-50" class="text-blue-600 hover:text-blue-500">JW-50</a>: Discuss representation of floating point values</li>
@@ -984,8 +1008,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-104" class="text-blue-600 hover:text-blue-500">JW-104</a>: Handle InputResponses correctly in frontend</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.3.1</h2>
+        <section id="version-1-3-1" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-3-1" class="version-link hover:text-blue-600">Version 1.3.1</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2023-07-05</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-77" class="text-blue-600 hover:text-blue-500">JW-77</a>: Refactor code of data structure visualizations</li>
@@ -993,8 +1017,8 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-98" class="text-blue-600 hover:text-blue-500">JW-98</a>: Certain steps sometimes not correctly resumed after being suspended by input</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.3.0</h2>
+        <section id="version-1-3-0" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-3-0" class="version-link hover:text-blue-600">Version 1.3.0</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2023-07-04</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-15" class="text-blue-600 hover:text-blue-500">JW-15</a>: Rework/rethink isInputExpected</li>
@@ -1031,15 +1055,15 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-97" class="text-blue-600 hover:text-blue-500">JW-97</a>: Some backend unit tests are broken</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.2.1</h2>
+        <section id="version-1-2-1" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-2-1" class="version-link hover:text-blue-600">Version 1.2.1</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2023-01-18</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-17" class="text-blue-600 hover:text-blue-500">JW-17</a>: Update icons in toolbar</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.2.0</h2>
+        <section id="version-1-2-0" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-2-0" class="version-link hover:text-blue-600">Version 1.2.0</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2023-01-01</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-4" class="text-blue-600 hover:text-blue-500">JW-4</a>: Multi-File support</li>
@@ -1051,15 +1075,15 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-51" class="text-blue-600 hover:text-blue-500">JW-51</a>: Use JUnit Assertions in test cases</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.1.1</h2>
+        <section id="version-1-1-1" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-1-1" class="version-link hover:text-blue-600">Version 1.1.1</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2022-12-02</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-41" class="text-blue-600 hover:text-blue-500">JW-41</a>: Additional node is shown when fields of Node class are arranged in certain order</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.1.0</h2>
+        <section id="version-1-1-0" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-1-0" class="version-link hover:text-blue-600">Version 1.1.0</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2022-12-01</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-2" class="text-blue-600 hover:text-blue-500">JW-2</a>: Condition followed by Blockkommentar seems to break JavaWiz</li>
@@ -1078,15 +1102,15 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-33" class="text-blue-600 hover:text-blue-500">JW-33</a>: Instead of / Additionally to collapsing large heap objects in HeapViz, by default do not expand fields of large objects</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.0.1</h2>
+        <section id="version-1-0-1" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-0-1" class="version-link hover:text-blue-600">Version 1.0.1</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2022-11-11</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-92" class="text-blue-600 hover:text-blue-500">JW-92</a>: Tee debugger stdout &amp; stderr into logging files</li>
           </ul>
         </section>
-        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
-          <h2 class="text-2xl font-bold text-gray-900">Version 1.0.0</h2>
+        <section id="version-1-0-0" class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900"><a href="#version-1-0-0" class="version-link hover:text-blue-600">Version 1.0.0</a></h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2022-11-09</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-1" class="text-blue-600 hover:text-blue-500">JW-1</a>: First issue</li>
