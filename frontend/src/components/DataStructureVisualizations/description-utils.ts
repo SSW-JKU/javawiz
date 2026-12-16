@@ -1,6 +1,7 @@
 import { DataStructureGraphNode } from './dataStructureGraph'
 import { LocalVar, StaticVar } from '@/dto/TraceState'
 import { VariableToBoxPointer } from './types'
+import { sourceClassName } from '@/helpers/Common'
 
 /**
  * returns description of pointer containing its name and where it is stored
@@ -50,7 +51,7 @@ function getParentDescription (parent: DataStructureGraphNode) {
   }
   if (current && current.traceElement?.kind === 'Var') {
     if (current.stackFrameNumber === undefined) {
-      stringArray.push(` in static variables of class ${(current.traceElement as StaticVar).class}`)
+      stringArray.push(` in static variables of class ${sourceClassName((current.traceElement as StaticVar).class)}`)
     } else {
       stringArray.push(` in ${(current.traceElement as LocalVar).method} at stack-frame-depth ${current.stackFrameNumber}`)
     }

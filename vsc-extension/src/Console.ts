@@ -3,6 +3,7 @@ import * as vscode from 'vscode'
 import { ConsoleLine } from '../../shared/src/Protocol'
 import { Communication } from './Communication'
 import { Extension } from './extension'
+import { logError } from './Log'
 
 
 
@@ -218,7 +219,7 @@ export class Console {
 
 
       if (!line.input.match(/([^\n]+\n)?/g)) {
-        console.error('input doesn\'t have the expected shape.')
+        logError('Console input does not have the expected shape.')
         return
       }
       if (line.input.length > 0) {

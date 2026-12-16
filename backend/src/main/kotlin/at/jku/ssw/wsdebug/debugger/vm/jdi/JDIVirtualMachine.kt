@@ -45,6 +45,10 @@ class JDIVirtualMachine(
 
     lateinit var prevTraceState: TraceState
         private set
+
+    /** The JDI references of the objects in [prevTraceState], to read them again after a method returns. */
+    private var prevHeapReferences: Collection<ObjectReference> = emptyList()
+
     private var latestSingleStepStartTime: Long = 0
     private var timeOfLastTraceStateGeneration: Long = 0
 
@@ -238,7 +242,7 @@ class JDIVirtualMachine(
         }
         val line = event.location().lineNumber()
         if (line == prevTraceState.line
-            && className == prevTraceState.stack[0].`class`
+            && className == prevTraceState.stack.last().`class`
             && event.thread().frameCount() == prevTraceState.stack.size
         ) {
             return null // only use trace states if location has changed
@@ -247,10 +251,14 @@ class JDIVirtualMachine(
         val uri = parseInfoByTypeNames[className]!!.localUri
 
         if (event.location().method().name().contains("<init>")) {
-            val methodLines = parseInfoByTypeNames[className]?.methodLines ?: setOf(line)
-            if (line !in methodLines) {
-                // [JW-27] Do not expose trace states for the implicit default constructor (including record canonical constructors),
-                // but still generate them so that prevTraceState is kept up-to-date for fake heap objects.
+            val parseInfo = parseInfoByTypeNames[className]
+            val methodLines = parseInfo?.sourceInfo?.methodLines ?: setOf(line)
+            val initializerLines = parseInfo?.sourceInfo?.initializerLines ?: emptySet()
+            if (line !in methodLines && line !in initializerLines) {
+                // Do not expose trace states for a hidden implicit constructor (including record canonical constructors)
+                // and for the field initializers it runs. The syntax tree gives a shown implicit constructor its class line,
+                // and initializers of a class with a shown constructor are in initializerLines.
+                // Still generate the states so that prevTraceState is kept up-to-date for fake heap objects.
                 // Yet, we may not consume the input, since otherwise it gets lost due to us never sending
                 // a trace state containing the input to the frontend.
                 generateTraceState(uri, event, false)
@@ -320,6 +328,12 @@ class JDIVirtualMachine(
         val traceStateBuildStartTime = System.currentTimeMillis()
 
         val stepProcessingTime = System.currentTimeMillis() - latestSingleStepStartTime
+        // A smaller stack means that a method has just returned: keep the previous step's objects visible for this
+        // step, because the returned object has no variable yet. Returning from a lambda does not create this gap.
+        val methodReturned = ::prevTraceState.isInitialized
+                && event.thread().frameCount() < prevTraceState.stack.size
+                && !prevTraceState.stack.last().method.contains("lambda$")
+        val heap = TracedHeap()
         val traceState = buildTraceState(
             event,
             sourceFileUri,
@@ -336,11 +350,10 @@ class JDIVirtualMachine(
             excludeFromSteppingPatterns,
             latestSingleStepStartTime,
             stepProcessingTime,
-            traceStateDiffTime
+            traceStateDiffTime,
+            heap,
+            if (methodReturned) prevHeapReferences else emptyList()
         )
-        if (::prevTraceState.isInitialized) {
-            addFakeObjects(traceState)
-        }
         val traceStateBuildTime = System.currentTimeMillis() - traceStateBuildStartTime
 
         if (inputSinceLastStep != "" && consumeInput) {
@@ -348,6 +361,7 @@ class JDIVirtualMachine(
             inputSinceLastStep = ""
         }
         prevTraceState = traceState
+        prevHeapReferences = heap.references.values
 
         println("[state building timing] built trace state in ${traceStateBuildTime}ms")
         val traceStateDiffText =
@@ -409,9 +423,9 @@ class JDIVirtualMachine(
                 val conditionValue = (javaWizFrame.getValue(javaWizFrame.visibleVariableByName("value")!!) as BooleanValue).value()
 
                 conditionTracer.addConditionValue(
-                    0, // do not use `callingUserMethodFrameIndex` here because later on in the trace state the user code method will be at index 0 (since JavaWiz-methods are
-                    // excluded from the stack trace)
-                    ConditionValue(conditionId, parseInfo.conditions[conditionId], conditionValue, evaluated = true)
+                    0, // JDI frame index, not `callingUserMethodFrameIndex`: JavaWiz's own methods are left out of the trace, so the
+                    // user code method becomes JDI frame 0, the current (last) frame of `TraceState.stack`
+                    ConditionValue(conditionId, parseInfo.sourceInfo.conditions[conditionId], conditionValue, evaluated = true)
                 )
             }
 
@@ -422,8 +436,8 @@ class JDIVirtualMachine(
                 val dimension = (javaWizFrame.getValue(javaWizFrame.visibleVariableByName("dimension")!!) as IntegerValue).value()
 
                 arrayAccessTracer.addPartialArrayAccess(
-                    0, // do not use `callingUserMethodFrameIndex` here because later on in the trace state the user code method will be at index 0 (since JavaWiz-methods are
-                    // excluded from the stack trace)
+                    0, // JDI frame index, not `callingUserMethodFrameIndex`: JavaWiz's own methods are left out of the trace, so the
+                    // user code method becomes JDI frame 0, the current (last) frame of `TraceState.stack`
                     parseInfo.localUri,
                     arrayAccessId,
                     indexValue = index,

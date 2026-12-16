@@ -50,15 +50,15 @@ import {
 } from '@/components/TheSequenceDiagram/data-utils'
 import { TRANSFORMATION } from '@/helpers/constants'
 import {
-  getArrowHoverInfo,
-  getBoxHoverInfo, getLifeLineHoverInfo,
+  getArrowHoverInfos,
+  getBoxHoverInfos, getLifeLineHoverInfo,
   isHighlightedArrow,
   isHighlightedBox, isHighlightedLifeLine, isHighlightedRefArrow,
+  isHoveredArrow, isHoveredBox, isHoveredLifeLine,
   onHover
 } from '@/components/TheSequenceDiagram/hover'
 import { HoverInfo } from '@/hover/types'
 import { HoverSynchronizer } from '@/hover/HoverSynchronizer'
-import { HeapVizTraceState } from '../TheHeapVisualization/Types/HeapVizTraceState'
 
 /**
  * Draws lifelines for static classes and objects
@@ -69,8 +69,8 @@ import { HeapVizTraceState } from '../TheHeapVisualization/Types/HeapVizTraceSta
  * @param vm
  * @param hiddenLifeLines all lifelines that are hidden
  * @param hiddenIntervals all boxes that are hidden
- * @param hoveredInfos currently hovered items
- * @param currHeapVizTraceState
+ * @param highlighted every highlighted element, the hovered ones included
+ * @param hovered the hovered elements: these are orange, the other highlighted elements green
  */
 export function drawLifeLines (
   svg: Selection<BaseType, unknown, HTMLElement, any>,
@@ -80,8 +80,8 @@ export function drawLifeLines (
   vm: any,
   hiddenLifeLines: LifeLine[],
   hiddenIntervals: Box[],
-  hoveredInfos: HoverInfo[],
-  currHeapVizTraceState: HeapVizTraceState
+  highlighted: HoverInfo[],
+  hovered: HoverInfo[]
 ) {
   svg.select(`#${HTML.ids.lifeLines}`)
     .selectAll('g')
@@ -94,14 +94,14 @@ export function drawLifeLines (
             e.preventDefault()
             e.stopPropagation()
             toggleLifeLine(elems, d, timeIdx, hiddenIntervals, hiddenLifeLines)
-            vm.redraw(hoveredInfos)
+            vm.redraw()
           })
-          .classed(HTML.classes.highlighted.lifeLine, d => isHighlightedLifeLine(hoveredInfos, elems.arrows, d))
+          .classed(HTML.classes.highlighted.lifeLine, d => isHighlightedLifeLine(highlighted, d))
+          .classed(HTML.classes.hovered.lifeLine, d => isHoveredLifeLine(hovered, d))
           .on('mouseenter', (_event, data: any) => {
             const lifeLine = data as LifeLine
-            const hoverInfos = getLifeLineHoverInfo(lifeLine.className, lifeLine.heapObjectId, currHeapVizTraceState)
             if (isVisible(lifeLine)) {
-              onHover(hoverInfos)
+              onHover([getLifeLineHoverInfo(lifeLine)])
             }
           })
           .on('mouseleave', () => HoverSynchronizer.clear())
@@ -158,7 +158,8 @@ export function drawLifeLines (
         return group
       },
       u => {
-        u.classed(HTML.classes.highlighted.lifeLine, d => isHighlightedLifeLine(hoveredInfos, elems.arrows, d))
+        u.classed(HTML.classes.highlighted.lifeLine, d => isHighlightedLifeLine(highlighted, d))
+          .classed(HTML.classes.hovered.lifeLine, d => isHoveredLifeLine(hovered, d))
         u.interrupt()
           .filter(d => (!wasVisible(d) && isVisible(d)))
           .attr('transform', d => `translate(${[getCoordinatesForLifeLine(d, activeTimeIndices)[0], getCoordinatesForLifeLine(d, activeTimeIndices)[1]]})`)
@@ -172,7 +173,7 @@ export function drawLifeLines (
           e.preventDefault()
           e.stopPropagation()
           toggleLifeLine(elems, d, timeIdx, hiddenIntervals, hiddenLifeLines)
-          vm.redraw(hoveredInfos)
+          vm.redraw()
         })
         updateLifeLines(u, activeTimeIndices, elems.boxes, elems.lifeLines, timeIdx)
         updateCrosses(u, activeTimeIndices, elems.boxes, elems.lifeLines, timeIdx)
@@ -213,18 +214,18 @@ export function drawLifeLines (
  * @param elems all elements that are relevant including arrows, boxes and lifelines
  * @param activeTimeIndices all currently active time indices
  * @param hiddenLifeLines all lifelines that are hidden
- * @param hoveredInfos currently hovered items
+ * @param highlighted every highlighted element, the hovered ones included
+ * @param hovered the hovered elements: these are orange, the other highlighted elements green
  * @param timeIdx
- * @param currHeapVizTraceState
  */
 export function drawArrows (
   svg: Selection<BaseType, unknown, HTMLElement, any>,
   elems: Elements,
   activeTimeIndices: number[],
   hiddenLifeLines: LifeLine[],
-  hoveredInfos: HoverInfo[],
-  timeIdx: number,
-  currHeapVizTraceState: HeapVizTraceState
+  highlighted: HoverInfo[],
+  hovered: HoverInfo[],
+  timeIdx: number
 ) {
   svg.select(`#${HTML.ids.arrows}`)
     .selectAll('g')
@@ -232,15 +233,13 @@ export function drawArrows (
     .join(
       e => {
         const group = e.append('g')
-          .classed(HTML.classes.highlighted.arrow, d => isHighlightedArrow(hoveredInfos, d, elems.boxes))
-          .classed(HTML.classes.highlighted.refArrow, d => isHighlightedRefArrow(hoveredInfos, d, elems.arrows, elems.boxes, timeIdx))
+          .classed(HTML.classes.highlighted.arrow, d => isHighlightedArrow(highlighted, d))
+          .classed(HTML.classes.hovered.arrow, d => isHoveredArrow(hovered, d))
+          .classed(HTML.classes.highlighted.refArrow, d => isHighlightedRefArrow(highlighted, d, elems.boxes, timeIdx))
           .on('mouseenter', (_event, data: any) => {
             const arrow = data as Arrow
-            if (arrow.time) {
-              const hoverInfos = getArrowHoverInfo(arrow, currHeapVizTraceState)
-              if (!arrow.isHidden) {
-                onHover(hoverInfos)
-              }
+            if (arrow.time && !arrow.isHidden) {
+              onHover(getArrowHoverInfos(arrow))
             }
           })
           .on('mouseleave', () => HoverSynchronizer.clear())
@@ -255,7 +254,7 @@ export function drawArrows (
           .attr('y2', d => getYForArrow(LAYOUT.arrow.yOffset, activeTimeIndices, d, hiddenLifeLines, elems.arrows, elems.boxes))
           .attr('stroke', 'black')
           .attr('stroke-width', LAYOUT.strokeWidth)
-          .attr('marker-end', d => chooseArrowType(d, hoveredInfos, elems, timeIdx))
+          .attr('marker-end', d => chooseArrowType(d, hovered, highlighted, elems, timeIdx))
           .style('opacity', d => getArrowOpacity(d))
         blendInAnimation(group)
         group.filter(d => (d.to !== d.from) && (d.kind === 'Call'))
@@ -300,7 +299,7 @@ export function drawArrows (
           .attr('y2', d => getYForArrow(LAYOUT.arrow.secYOffset, activeTimeIndices, d, hiddenLifeLines, elems.arrows, elems.boxes))
           .attr('stroke', 'black')
           .attr('stroke-width', LAYOUT.strokeWidth)
-          .attr('marker-end', d => chooseArrowType(d, hoveredInfos, elems, timeIdx)) 
+          .attr('marker-end', d => chooseArrowType(d, hovered, highlighted, elems, timeIdx))
           .style('opacity', d => getArrowOpacity(d))
         group.filter(d => (d.to === d.from) && (d.kind === 'Call'))
           .append('foreignObject')
@@ -325,7 +324,7 @@ export function drawArrows (
           .attr('stroke', 'black')
           .attr('stroke-dasharray', '6,3')
           .attr('stroke-width', LAYOUT.strokeWidth)
-          .attr('marker-end', d => chooseArrowType(d, hoveredInfos, elems, timeIdx))
+          .attr('marker-end', d => chooseArrowType(d, hovered, highlighted, elems, timeIdx))
           .style('opacity', d => getArrowOpacity(d))
         group.filter(d => d.kind === 'Return' && d.to !== d.from)
           .append('foreignObject')
@@ -349,7 +348,7 @@ export function drawArrows (
           .attr('y2', d => getYForArrow(LAYOUT.arrow.constructor, activeTimeIndices, d, hiddenLifeLines, elems.arrows, elems.boxes) + LAYOUT.constructorOffset)
           .attr('stroke', 'black')
           .attr('stroke-width', LAYOUT.strokeWidth)
-          .attr('marker-end', d => chooseArrowType(d, hoveredInfos, elems, timeIdx))
+          .attr('marker-end', d => chooseArrowType(d, hovered, highlighted, elems, timeIdx))
           .style('opacity', d => getArrowOpacity(d))
         blendInAnimation(group)
         group.filter(d => d.kind === 'Constructor' && d.to !== undefined)
@@ -374,14 +373,15 @@ export function drawArrows (
         return group
       },
       u => {
-        u.classed(HTML.classes.highlighted.arrow, d => isHighlightedArrow(hoveredInfos, d, elems.boxes))
-          .classed(HTML.classes.highlighted.refArrow, d => isHighlightedRefArrow(hoveredInfos, d, elems.arrows, elems.boxes, timeIdx))
+        u.classed(HTML.classes.highlighted.arrow, d => isHighlightedArrow(highlighted, d))
+          .classed(HTML.classes.hovered.arrow, d => isHoveredArrow(hovered, d))
+          .classed(HTML.classes.highlighted.refArrow, d => isHighlightedRefArrow(highlighted, d, elems.boxes, timeIdx))
         u.interrupt()
           .transition()
           .duration(DURATION)
           .style('opacity', '1')
           .attr('transform', d => `translate(${[getCoordinatesForArrow(d)[0], getCoordinatesForArrow(d)[1]]})`)
-        updateArrows(u, activeTimeIndices, hiddenLifeLines, elems, hoveredInfos, timeIdx)
+        updateArrows(u, activeTimeIndices, hiddenLifeLines, elems, highlighted, hovered, timeIdx)
         u.filter(d => d.isHidden)
           .transition()
           .duration(DURATION)
@@ -411,6 +411,14 @@ export function drawArrows (
 }
 
 /**
+ * Tells whether a box is the activation of `main`: the first call on the first lifeline.
+ * This box is drawn at once when it enters, without a fade-in.
+ */
+function isMainBox (box: Box): boolean {
+  return box.lifeLine.index === 0 && box.methodCallId === 0
+}
+
+/**
  * Draws boxes for method scopes
  * @param svg svg where the boxes should be visualized
  * @param elems all elements that are relevant including arrows, boxes and lifelines
@@ -419,8 +427,8 @@ export function drawArrows (
  * @param hiddenLifeLines all lifelines that are hidden
  * @param activeTimeIndices all currently active time indices
  * @param vm
- * @param hoveredInfos currently hovered items
- * @param currHeapVizTraceState
+ * @param highlighted every highlighted element, the hovered ones included
+ * @param hovered the hovered elements: these are orange, the other highlighted elements green
  */
 export function drawBoxes (
   svg: Selection<BaseType, unknown, HTMLElement, any>,
@@ -430,8 +438,8 @@ export function drawBoxes (
   hiddenLifeLines: LifeLine[],
   activeTimeIndices: number[],
   vm: any,
-  hoveredInfos: HoverInfo[],
-  currHeapVizTraceState: HeapVizTraceState) {
+  highlighted: HoverInfo[],
+  hovered: HoverInfo[]) {
   console.assert(activeTimeIndices.includes(timeIdx))
   svg.select(`#${HTML.ids.boxes}`)
     .selectAll('.box')
@@ -440,7 +448,8 @@ export function drawBoxes (
       e => {
         const group = e.append('g')
           .classed('box', true)
-          .classed(HTML.classes.highlighted.box, d => isHighlightedBox(hoveredInfos, d))
+          .classed(HTML.classes.highlighted.box, d => isHighlightedBox(highlighted, d))
+          .classed(HTML.classes.hovered.box, d => isHoveredBox(hovered, d))
           .attr('transform', d => `translate(${[getCoordinatesForBox(d, activeTimeIndices)[0], getCoordinatesForBox(d, activeTimeIndices)[1]]})`)
           .on('dblclick', (e, d) => {
             e.preventDefault()
@@ -456,12 +465,11 @@ export function drawBoxes (
             setHiddenBoxes(elems.boxes, d, getLastTimeIdx(elems.boxes), hiddenIntervals, indices)
             setHiddenArrows(elems, indices, hiddenLifeLines, timeIdx)
             setHiddenLifeLines(elems, indices, hiddenLifeLines)
-            vm.redraw(hoveredInfos)
+            vm.redraw()
           })
           .on('mouseenter', (_event, data: any) => {
             const box = data as Box
-            const hoverInfos = getBoxHoverInfo(box.index, box.start, box.lifeLine.className, box.callArrow, box.lifeLine.heapObjectId, currHeapVizTraceState)
-            if (isVisible(box)) onHover(hoverInfos)
+            if (isVisible(box)) onHover(getBoxHoverInfos(box))
           })
           .on('mouseleave', () => HoverSynchronizer.clear())
         group.append('rect')
@@ -483,9 +491,14 @@ export function drawBoxes (
           .attr('fill', d => d.currState === 'collapsed' && d.isDrawn ? LAYOUT.altBoxColor : LAYOUT.mainBoxColor)
           .attr('stroke-width', LAYOUT.strokeWidth)
           .attr('stroke', 'black')
-          .style('opacity', d => {
-            return d.lifeLine.index === 0 && d.methodCallId === 0 ? '1' : '0'
-          })
+          .style('opacity', d => isMainBox(d) ? '1' : '0')
+          // A box that enters fades in by itself if it is visible. While the view is shown during stepping, the update
+          // branch of the next redraw would also do this, but a view that is opened during a run draws only once,
+          // so without this transition every box except main's would stay transparent until the next redraw.
+          .transition()
+          .ease(easeCubic)
+          .duration(DURATION)
+          .style('opacity', d => isVisible(d) ? '1' : '0')
         group.append('circle')
           .attr('id', `${HTML.ids.dot1}`)
           .attr('cx', d => getCXForDot(d, elems.lifeLines))
@@ -517,7 +530,8 @@ export function drawBoxes (
         return group
       },
       u => {
-        u.classed(HTML.classes.highlighted.box, d => isHighlightedBox(hoveredInfos, d))
+        u.classed(HTML.classes.highlighted.box, d => isHighlightedBox(highlighted, d))
+          .classed(HTML.classes.hovered.box, d => isHoveredBox(hovered, d))
         u.filter(d => !wasVisible(d) && isVisible(d))
           .interrupt()
           .attr('transform', d => `translate(${[getCoordinatesForBox(d, activeTimeIndices)[0], getCoordinatesForBox(d, activeTimeIndices)[1]]})`)
@@ -553,7 +567,7 @@ export function drawBoxes (
           setHiddenBoxes(elems.boxes, d, getLastTimeIdx(elems.boxes), hiddenIntervals, indices)
           setHiddenArrows(elems, indices, hiddenLifeLines, timeIdx)
           setHiddenLifeLines(elems, indices, hiddenLifeLines)
-          vm.redraw(hoveredInfos)
+          vm.redraw()
         })
         u.select(`#${HTML.ids.methodCallBox}`)
           .filter(d => d.currState === 'expanded' && (d.prevState === 'hidden' || (d.prevState === 'collapsed' && !d.wasDrawn)))

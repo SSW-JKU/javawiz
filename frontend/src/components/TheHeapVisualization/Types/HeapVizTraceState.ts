@@ -1,4 +1,4 @@
-import { ProcessedHeapItem, ProcessedTraceState } from '@/dto/TraceState';
+import { ProcessedHeap, ProcessedHeapItem, ProcessedTraceState } from '@/dto/TraceState';
 import { IHeapVizHeapItem } from './HeapVizHeapItem';
 import { HeapVizHeapObject } from './HeapVizHeapObject';
 import { HeapVizLoadedClass } from './HeapVizLoadedClass';
@@ -11,16 +11,20 @@ import { MemoryViewRenderContext } from '../MemoryViewRenderContext'
 
 export class HeapVizTraceState {
   private getHeapTotalBytes (): number {
-    const aggregatedBackingArrays = new Set(this.heapAfterExecution
-      .filter((item): item is HeapVizHeapString => item instanceof HeapVizHeapString && !item.fieldIsVisible)
-      .map(item => item.backingArrayId)
-      .filter((id): id is number => id !== undefined))
+    // Compact Strings already count the bytes of their backing arrays.
+    const aggregatedBackingArrays = new Set<number>()
+    for (const item of this.heapAfterExecution.values()) {
+      if (item instanceof HeapVizHeapString && !item.fieldIsVisible && item.backingArrayId !== undefined)
+        aggregatedBackingArrays.add(item.backingArrayId)
+    }
 
-    return this.heapAfterExecution.reduce((sum, heapItem) => {
-      if (heapItem instanceof HeapVizHeapArray && aggregatedBackingArrays.has(heapItem.id))
-        return sum
-      return sum + heapItem.getTotalBytes()
-    }, 0)
+    let total = 0
+    for (const item of this.heapAfterExecution.values()) {
+      if (item instanceof HeapVizHeapArray && aggregatedBackingArrays.has(item.id))
+        continue
+      total += item.getTotalBytes()
+    }
+    return total
   }
 
   public getTotalBytes (): number {
@@ -43,9 +47,9 @@ export class HeapVizTraceState {
 
   line: number; // currently active line
   stack: HeapVizStackFrame[]; // function stack; it depends on the StepRequest depth and class filters (defined in Main.kt) which methods appear here
-  heap: IHeapVizHeapItem[]; // active references to Arrays, Strings and Objects
+  readonly heap: ReadonlyMap<number, IHeapVizHeapItem>;
   loadedClasses: HeapVizLoadedClass[]; // classes together with their static fields
-  heapAfterExecution: IHeapVizHeapItem[];
+  readonly heapAfterExecution: ReadonlyMap<number, IHeapVizHeapItem>;
   stackAfterExecution: HeapVizStackFrame[];
   loadedClassesAfterExecution: HeapVizLoadedClass[];
 
@@ -53,20 +57,27 @@ export class HeapVizTraceState {
     this.line = model.line;
     const stackGrew = model.stackAfterExecution.length > model.stackBeforeExecution.length;
     this.line = model.line;
-    // We reverse the stack so main() is always index 0, while called methods have higher stackFrameNumbers.
-    // This is done to ensure consistent local variable "port" and "identifier" names.
-    this.stack = [...model.stackBeforeExecution].reverse().map((a, b) => new HeapVizStackFrame(a, b, renderContext));
+    // A frame's number is its index in the stack: main is 0, so local variable "port" and "identifier" names stay the same.
+    this.stack = model.stackBeforeExecution.map((a, b) => new HeapVizStackFrame(a, b, renderContext));
     this.loadedClasses = model.loadedClassesBeforeExecution.map(e => new HeapVizLoadedClass(e, renderContext));
-    this.heap = model.heapBeforeExecution.map(e => this.fromHeapItem(e));
+    this.heap = this.wrapHeap(model.heapBeforeExecution);
     this.loadedClassesAfterExecution = model.loadedClassesAfterExecution.map(e => new HeapVizLoadedClass(e, renderContext));
-    this.heapAfterExecution = model.heapAfterExecution.map(e => this.fromHeapItem(e));
-    this.stackAfterExecution = [...model.stackAfterExecution].reverse().map((frame, stackFrameNumber) =>
+    this.heapAfterExecution = this.wrapHeap(model.heapAfterExecution);
+    this.stackAfterExecution = model.stackAfterExecution.map((frame, stackFrameNumber) =>
       new HeapVizStackFrame(
         frame,
         stackFrameNumber,
         renderContext,
         stackGrew && stackFrameNumber === model.stackAfterExecution.length - 1
       ));
+  }
+
+  /** Gives each snapshot its own render wrappers while retaining the trace's IDs and draw order. */
+  private wrapHeap (heap: ProcessedHeap): ReadonlyMap<number, IHeapVizHeapItem> {
+    const items = new Map<number, IHeapVizHeapItem>()
+    for (const [id, item] of heap)
+      items.set(id, this.fromHeapItem(item))
+    return items
   }
 
   public fromHeapItem (hi: ProcessedHeapItem): IHeapVizHeapItem {
@@ -93,9 +104,12 @@ export class HeapVizTraceState {
 
   private getFieldEdges (): string {
 
-    return this.heapAfterExecution.filter(e => e.isVisible && (e instanceof HeapVizHeapArray || e instanceof HeapVizHeapObject || e instanceof HeapVizHeapString))
-      .map(e => e.edges())
-      .join(NewLine)
+    const edges: string[] = []
+    for (const item of this.heapAfterExecution.values()) {
+      if (item.isVisible && (item instanceof HeapVizHeapArray || item instanceof HeapVizHeapObject || item instanceof HeapVizHeapString))
+        edges.push(item.edges())
+    }
+    return edges.join(NewLine)
 
   }
 

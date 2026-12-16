@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { type ViteDevServer } from 'vite'
 import { createTestServer } from './viteTestServer.ts'
+import { heapMap } from './heapMap.ts'
 
 /** Loads frontend modules through Vite so their `@/` aliases resolve. */
 async function withVite<T> (run: (vite: ViteDevServer) => Promise<T>): Promise<T> {
@@ -42,7 +43,7 @@ async function graph (heap: object[], type: string, id: number) {
     const { buildDataStructureGraph } = await vite.ssrLoadModule('/src/components/DataStructureVisualizations/dataStructureGraph.ts')
     const module = await vite.ssrLoadModule('/src/components/DataStructureVisualizations/data-structure-graph-node-utils.ts')
     const frame = { method: 'main', line: 1, localVariables: [{ ...field('v', type, reference(id)), class: 'Main', method: 'main' }] }
-    const { rootDataStructureGraphNode } = buildDataStructureGraph([], [frame], heap)
+    const { rootDataStructureGraphNode } = buildDataStructureGraph([], [frame], heapMap(heap as { id: number }[]))
     return {
       node: rootDataStructureGraphNode.childDataStructureGraphNodes[0].childDataStructureGraphNodes[0],
       getNodeString: module.getNodeString,

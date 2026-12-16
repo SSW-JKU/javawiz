@@ -30,6 +30,11 @@ class JWToolWindowPanel(val project: Project) : SimpleToolWindowPanel(true) {
     .build()
 
   init {
+    // A link clicked in the start page or in JavaWiz (for example javawiz.net or the changelog) would otherwise
+    // open inside this tool window and replace JavaWiz. This opens such links in the system browser or mail program;
+    // pages the plugin loads itself with loadURL stay in the tool window.
+    browser.setOpenLinksInExternalBrowser(true)
+
     cefClient.addDisplayHandler(object : CefDisplayHandlerAdapter() {
       override fun onStatusMessage(browser: CefBrowser?, value: String?) {
         project.service<LoggerProjectService>().log(LogSource.FRONTEND, "Browser Status Message: $value")

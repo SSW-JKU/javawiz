@@ -50,7 +50,7 @@ data class RunToLineTask(override val startFrom: TraceState, val line: Int, val 
     override val task: DebuggerTaskKind = DebuggerTaskKind.RUN_TO_LINE
 
     override fun targetReached(traceState: TraceState?): Boolean {
-        return traceState != null && traceState !== startFrom && traceState.line == line && traceState.stack.first().`class` == className
+        return traceState != null && traceState !== startFrom && traceState.line == line && traceState.stack.last().`class` == className
     }
 }
 

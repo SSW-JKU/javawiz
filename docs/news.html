@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>News - JavaWiz</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="news.js" defer></script>
   <style>
@@ -33,7 +34,31 @@
     <p class="text-gray-600 mb-8">Updates and stories from JavaWiz.</p>
     <noscript><p class="mb-6">Enable JavaScript to expand articles.</p></noscript>
     <div class="space-y-6">
-      <article id="2026-11-19-javawiz-2-4-3" class="bg-white rounded-xl shadow-sm border border-gray-200 p-6" data-news>
+      <article id="2026-12-16-javawiz-2-5-0" class="bg-white rounded-xl shadow-sm border border-gray-200 p-6" data-news>
+          <h2 class="text-2xl font-bold text-gray-900 mb-2">JavaWiz 2.5.0: Rehauled and unified highlighting in views, cleaner step-by-step constructors, and persistent setting storage</h2>
+          <time datetime="2026-12-16" class="block text-sm text-gray-500 mb-4">2026-12-16</time>
+          <p class="text-gray-700 leading-relaxed" data-preview>JavaWiz 2.5.0 correctly highlights the same things in every view when you point at them, shows step by step how an object is constructed, and remembers your settings. Pointing at a variable, object, method, or class now highlights in the same way in every view: the element under the mouse turns orange, and everything that belongs to it turns green. The Memory View, Tabular View, List View, Tree View, and Sequence Diagram View all follow this convention. …</p>
+          <div id="2026-12-16-javawiz-2-5-0-content" class="news-content text-gray-700" data-content hidden><p>JavaWiz 2.5.0 correctly highlights the same things in every view when you point at them, shows step by step how an object is constructed, and remembers your settings.</p>
+<p>Pointing at a variable, object, method, or class now highlights in the same way in every view: the element under the mouse turns orange, and everything that belongs to it turns green. The <strong>Memory View</strong>, <strong>Tabular View</strong>, <strong>List View</strong>, <strong>Tree View</strong>, and <strong>Sequence Diagram View</strong> all follow this convention.</p>
+<p>The new <em>Settings</em> button in the toolbar lets you choose what is highlighted: only the objects a variable points to directly or all objects reachable from it, only their headers or the full objects, and which kinds of elements highlight the objects they point to.</p>
+<p>Constructors can now be followed step by step. JavaWiz stops on field initializers and initializer blocks, and when a class has no constructor of its own but its superclass has one, JavaWiz shows how the superclass constructor runs.</p>
+<p>The <strong>Sequence Diagram View</strong> draws the calls made inside a constructor, such as <code>super()</code>. The <strong>Flowchart View</strong> shows the <code>super()</code> that Java adds only where it leads to a constructor within your own code. The <strong>Event History View</strong> shows the value a constructor assigns instead of the field's default value, and writes constructors run by <code>super(...)</code> and <code>this(...)</code> without <code>new</code>. Its new setting <em>Show Object Init Steps</em> also lists the default values of a new object's fields.</p>
+<p>JavaWiz now remembers your settings across sessions, including the classes you chose in the <strong>List View</strong> and <strong>Tree View</strong>. If saved settings cannot be read, JavaWiz starts with the defaults instead of failing.</p>
+<p>Every view now writes nested classes as in your source code, for example <code>HelloWorld.Node</code> instead of <code>HelloWorld$Node</code>. A static field is shown only under the class that declares it, not again under its subclasses.</p>
+<p>Many views draw more reliably:</p>
+<ul>
+<li>The <strong>Memory View</strong> shows current field values right after a method or constructor returns, draws arrows only from the visible parts of collapsed arrays and objects, and no longer shows stray <code>x</code> characters next to reference dots.</li>
+<li>The <strong>Flowchart View</strong> highlights every value that changed since the last step you saw, also after <em>Step over</em> or <em>Run to line</em>.</li>
+<li>The <strong>Array View</strong> handles a variable that points to a row of a two-dimensional array, and the <strong>List View</strong> keeps a linked list in one row when a variable points into its middle.</li>
+<li>Every view keeps its zoom level while it moves to the current step, and shows the first step the same way after <em>Start</em> and after <em>Step back</em>.</li>
+</ul>
+<p>JavaWiz now explains more compilation problems: it refuses two files that declare the same class in the same package and suggests a <code>Scanner</code> when a program reads input through <code>System.console()</code>. In IntelliJ IDEA and Visual Studio Code, programs with several files under <code>src/main/java</code> now compile.</p>
+<p>In Visual Studio Code, you can now start <em>Debug with JavaWiz</em> from the Explorer's context menu, and the JavaWiz window shows the new version right after an update. IntelliJ IDEA has a new start page in the JavaWiz look, and a start that fails no longer freezes the IDE.</p>
+<p>When you report a bug, you can now attach your source code, a screenshot, and diagnostic logs.</p>
+<p>And JavaWiz now sends less data per debug step between frontend and backend, runs on JDK 26 and newer without warnings, and has a reworked test suite.</p></div>
+          <button type="button" class="mt-4 text-blue-600 underline font-semibold" aria-expanded="false" aria-controls="2026-12-16-javawiz-2-5-0-content" aria-label="Read more: JavaWiz 2.5.0: Rehauled and unified highlighting in views, cleaner step-by-step constructors, and persistent setting storage" data-toggle>Read more</button>
+        </article>
+<article id="2026-11-19-javawiz-2-4-3" class="bg-white rounded-xl shadow-sm border border-gray-200 p-6" data-news>
           <h2 class="text-2xl font-bold text-gray-900 mb-2">JavaWiz 2.4.3: Improved plugin and extension console + Improved testing environment</h2>
           <time datetime="2026-11-19" class="block text-sm text-gray-500 mb-4">2026-11-19</time>
           <p class="text-gray-700 leading-relaxed" data-preview>JavaWiz 2.4.3 makes the console of your program easier to follow in IntelliJ IDEA and Visual Studio Code, and makes JavaWiz shut down cleanly. When new output appears, IntelliJ IDEA opens the JavaWiz I/O window and Visual Studio Code shows the JavaWiz I/O terminal, even if you closed or hid it before. When your program waits for input, every console now says so clearly. …</p>

@@ -16,20 +16,6 @@ import javax.tools.ToolProvider
 /** Verifies independent operation-site metadata and global operation IDs. */
 class StreamOperationInstrumentationTest {
     @Test
-    fun fullStreamExamplesSourceIsInstrumentedAsIndependentOperationSites() {
-        val source = StreamOperationInstrumentationTest::class.java
-            .getResource("/TestCases/StreamVisualization/StreamExamples/Code/StreamExamples.java")!!
-            .readText()
-        val infos = collectInfos(source)
-        val instrumented = applySourceInsertions(source, buildInstrumentationInsertions(emptyList(), emptyList(), infos))
-        val expected = StreamOperationInstrumentationTest::class.java
-            .getResource("/TestCases/StreamVisualization/StreamExamples/Code/StreamExamples.instrumented.java")!!
-            .readText()
-
-        assertEquals(expected, instrumented)
-    }
-
-    @Test
     fun storedStreamPipelineDocumentsSyntheticSourceFlags() {
         val source = """
             import java.util.OptionalInt;

@@ -26,7 +26,7 @@ function memoryViewStoreMocks (): Plugin {
   }
 }
 
-test('Memory View sends the exact hover infos for every kind of element', async () => {
+test('Memory View sends only the element under the mouse for every kind of element', async () => {
   const vite = await createTestServer({
     plugins: [memoryViewStoreMocks()],
   })

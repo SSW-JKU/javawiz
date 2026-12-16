@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { type ViteDevServer } from 'vite'
 import { createTestServer } from './viteTestServer.ts'
+import { heapMap } from './heapMap.ts'
 
 /**
  * Runs `measure` with a stub `document`. The Arrays view measures cell text with hidden
@@ -114,7 +115,7 @@ test('data-structure graph omits statics of traversal-stop classes', async () =>
     ]
     const heap = [{ ...intArray(10, [48, 49]), type: 'byte[]' }, intArray(11, [3, 1, 2])]
 
-    const { rootDataStructureGraphNode } = buildDataStructureGraph(loadedClasses, [], heap)
+    const { rootDataStructureGraphNode } = buildDataStructureGraph(loadedClasses, [], heapMap(heap))
 
     assert.deepEqual(rootDataStructureGraphNode.childDataStructureGraphNodes.map((child: { label: string }) => child.label), ['data'])
   })

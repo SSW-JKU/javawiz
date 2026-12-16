@@ -1,7 +1,8 @@
 import { HoverInfo } from '@/hover/types'
 
 export type HoverTarget = {
-  hoverInfos: HoverInfo[]
+  /** The info sent while the mouse is over this element. */
+  hoverInfo: HoverInfo
 }
 
 export interface DeskTestArrayVal {
@@ -70,4 +71,6 @@ export type DeskTestLine = {
   readonly currentStatics: Map<string, DeskTestVal> // keys: deskTestStaticKey(<DeskTestStatic>)
   readonly methods: DeskTestMethod[]
   readonly statics: DeskTestStatic[]
+  /** The column this row highlights while it is hovered: the first changed condition, local, or static, if any. */
+  readonly changedHoverInfo?: HoverInfo
 } & HoverTarget

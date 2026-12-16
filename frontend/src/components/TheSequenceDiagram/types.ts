@@ -3,6 +3,7 @@
 // =========================
 
 import { ReferenceVal } from '@/dto/TraceState'
+import type { HoverInfo, HoverMethodCall } from '@/hover/types'
 
 /**
  * 'collapsed' if the user has clicked on an element to collapse it
@@ -83,6 +84,14 @@ export type Arrow = {
   wasHidden?: boolean
   changed: boolean
   line: number
+  /**
+   * The method call this arrow belongs to: the call it starts, or for a return arrow the call it ends, with the stack
+   * depth and entry state index the call had when it was entered. Unset for arrows that stand for no call, such as
+   * the constructor arrows drawn for objects found in fields.
+   */
+  call?: HoverMethodCall
+  /** The object or class the call runs on (its lifeline); set together with `call`. */
+  receiver?: HoverInfo
 }
 
 // =========================
@@ -105,6 +114,7 @@ export type Arrow = {
  * wasDrawn: a box was drawn previously
  * stepOver: the box was stepped over or not (stepped into)
  * changed: box has been changed or not
+ * call, receiver: the method call the box runs and the object or class it runs on, see Arrow
  */
 export type Box = {
   readonly lifeLine: LifeLine
@@ -121,6 +131,8 @@ export type Box = {
   prevState: VisibilityState
   stepOver: boolean
   changed: boolean
+  call?: HoverMethodCall
+  receiver?: HoverInfo
 }
 
 export type Elements = {

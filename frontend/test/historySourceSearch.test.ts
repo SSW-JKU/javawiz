@@ -69,10 +69,10 @@ function executedLine (
     stateIndex,
     localUri: options.localUri ?? 'Example.java',
     line,
-    heapBeforeExecution: [],
+    heapBeforeExecution: new Map(),
     stackBeforeExecution: options.stackBefore ?? stackAfter,
     loadedClassesBeforeExecution: [],
-    heapAfterExecution: [],
+    heapAfterExecution: new Map(),
     stackAfterExecution: stackAfter,
     loadedClassesAfterExecution: []
   }
@@ -85,7 +85,7 @@ function exampleTrace (): ProcessedTraceState[] {
     executedLine(1, 2),
     executedLine(2, 3),
     executedLine(3, 4),
-    executedLine(4, 5, { stackBefore: [frame()], stackAfter: [frame('sort'), frame()] })
+    executedLine(4, 5, { stackBefore: [frame()], stackAfter: [frame(), frame('sort')] })
   ]
 }
 

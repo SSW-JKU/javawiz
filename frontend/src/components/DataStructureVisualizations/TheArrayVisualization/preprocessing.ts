@@ -33,10 +33,10 @@ export function createTemporaryVariableBoxes (
 
   if (component.traceState) {
     const stackFrames = component.traceState.stackAfterExecution
-    for (let i = component.onlyCurrentStackFrame ? 0 : stackFrames.length - 1; i >= 0; i--) {
-      stackFrames[i].arrayAccessValues.forEach(arrayAccessValue => {
+    for (let depth = component.onlyCurrentStackFrame ? stackFrames.length - 1 : 0; depth < stackFrames.length; depth++) {
+      stackFrames[depth].arrayAccessValues.forEach(arrayAccessValue => {
         if (arrayAccessValue.arrayAccess.assignmentTarget?.kind === 'VariableTarget') {
-          const variable = stackFrames[i].localVariables.find(variable => variable.name === (arrayAccessValue.arrayAccess.assignmentTarget as VariableTarget).name)
+          const variable = stackFrames[depth].localVariables.find(variable => variable.name === (arrayAccessValue.arrayAccess.assignmentTarget as VariableTarget).name)
           if (!variable || !DISPLAYABLE_TYPES.types.find(type => type === variable.type)) {
             return
           }
@@ -72,70 +72,90 @@ function isDisplayableArray (child: DataStructureGraphNode) {
   return displayableArrayReference || displayableArrayNullPointer
 }
 
+/**
+ * Creates the boxes the Array View draws and the pointers from the variables to them. Each shown variable gets its own
+ * line (`row`) in declaration order; a variable whose array already has a box points to that box.
+ *
+ * The boxes of two-dimensional arrays are created first, so that an `int[]` variable whose array is a row of one of
+ * them points into that row, whatever the declaration order. With `int[] row = {4, 5, 6}; int[][] grid = {{1, 2, 3}, row};`
+ * the array of `row` is drawn once, as row 1 of `grid`, just as with `int[][] grid = ...; int[] row = grid[1];`.
+ */
 export function createArrayBoxesAndVariablePointers (rootDataStructureGraphNode: DataStructureGraphNode, component: { showArgs: boolean, minCellWidth: number }) {
   const variableToArrayPointers: VariableToArrayPointer[] = []
   const arrayBoxes: ArrayBox[] = []
-  let ignored = 0
-  rootDataStructureGraphNode.childDataStructureGraphNodes
+  const shownVariables = rootDataStructureGraphNode.childDataStructureGraphNodes
     .filter(child => isDisplayableArray(child))
-    .forEach((node, index) => {
-      if (!component.showArgs && (node.label === 'args' || node.label === 'arg')) {
-        ignored++
-        return
+    .filter(node => component.showArgs || (node.label !== 'args' && node.label !== 'arg'))
+    .map((node, row) => ({ node, row }))
+  const findArrayBox = (node: DataStructureGraphNode) =>
+    arrayBoxes.find(n => n.traceElement === node.childDataStructureGraphNodes[0]?.traceElement)
+  shownVariables
+    .filter(({ node }) => (node.traceElement as Var).value.kind !== 'NullVal' &&
+      ((node.childDataStructureGraphNodes[0].traceElement as HeapArray).type.endsWith('[][]') || (node.traceElement as Var).type.endsWith('[][]')))
+    .forEach(({ node, row }) => {
+      if (!findArrayBox(node)) {
+        const twoDimArrayBox = createTwoDimArrayBox(node, row, component.minCellWidth)
+        arrayBoxes.push(...twoDimArrayBox.childDataStructureGraphNodes)
+        arrayBoxes.push(twoDimArrayBox)
       }
-      let arrayBox = arrayBoxes.find(n => n.traceElement === node.childDataStructureGraphNodes[0]?.traceElement)
-      if (!arrayBox && (node.traceElement as Var).value.kind !== 'NullVal') {
-        if ((node.childDataStructureGraphNodes[0].traceElement as HeapArray).type.endsWith('[][]') || (node.traceElement as Var).type.endsWith('[][]')) {
-          const cellWidth = Math.max(...node.childDataStructureGraphNodes[0].childDataStructureGraphNodes.map(child => getCellWidth(child, component.minCellWidth)))
-          const maxLength = Math.max(...node.childDataStructureGraphNodes[0].childDataStructureGraphNodes.map(child => child.childDataStructureGraphNodes.length))
-          const parentDimensions: [number, number] = [node.childDataStructureGraphNodes[0].childDataStructureGraphNodes.length, maxLength]
-          const twoDimArrayBox: TwoDimArrayBox = {
-            ...node.childDataStructureGraphNodes[0],
-            kind: 'TwoDimArrayBox',
-            row: index - ignored,
-            cellWidth,
-            dimensions: parentDimensions,
-            childDataStructureGraphNodes: node.childDataStructureGraphNodes[0].childDataStructureGraphNodes.map((child, i, _): TwoDimArrayRowBox => {
-              return {
-                ...child,
-                kind: 'TwoDimArrayRowBox',
-                parentArrayBox: undefined,
-                rowIndex: i,
-                row: index - ignored,
-                cellWidth,
-                parentDimensions
-              }
-            })
-          }
-          twoDimArrayBox.childDataStructureGraphNodes.forEach(child => {
-            child.parentArrayBox = twoDimArrayBox
-          })
-          arrayBoxes.push(...twoDimArrayBox.childDataStructureGraphNodes)
-          arrayBoxes.push(twoDimArrayBox)
-          arrayBox = twoDimArrayBox
-        } else {
-          arrayBox = {
-            ...node.childDataStructureGraphNodes[0],
-            kind: 'OneDimArrayBox',
-            dimensions: [node.childDataStructureGraphNodes[0].childDataStructureGraphNodes.length],
-            row: index - ignored,
-            cellWidth: getCellWidth(node.childDataStructureGraphNodes[0], component.minCellWidth)
-          }
-          arrayBoxes.push(arrayBox)
-        }
-      }
-      variableToArrayPointers.push({
-        targetArrayBox: arrayBox,
-        name: node.label,
-        row: index - ignored,
-        isNull: (node.traceElement as Var).value.kind === 'NullVal',
-        // Same identifier as in the Memory View, e.g. `local_0_arr`.
-        sourceVariableIdentifier: rootVariableIdentifier(node.traceElement as Var, node.stackFrameNumber),
-        sourceDataStructureGraphNode: node,
-        changed: (node.traceElement as Var).changed
-      })
     })
+  shownVariables.forEach(({ node, row }) => {
+    let arrayBox = findArrayBox(node)
+    if (!arrayBox && (node.traceElement as Var).value.kind !== 'NullVal') {
+      arrayBox = {
+        ...node.childDataStructureGraphNodes[0],
+        kind: 'OneDimArrayBox',
+        dimensions: [node.childDataStructureGraphNodes[0].childDataStructureGraphNodes.length],
+        row,
+        cellWidth: getCellWidth(node.childDataStructureGraphNodes[0], component.minCellWidth)
+      }
+      arrayBoxes.push(arrayBox)
+    }
+    variableToArrayPointers.push({
+      targetArrayBox: arrayBox,
+      name: node.label,
+      row,
+      isNull: (node.traceElement as Var).value.kind === 'NullVal',
+      // Same identifier as in the Memory View, e.g. `local_0_arr`.
+      sourceVariableIdentifier: rootVariableIdentifier(node.traceElement as Var, node.stackFrameNumber),
+      sourceDataStructureGraphNode: node,
+      changed: (node.traceElement as Var).changed
+    })
+  })
   return { arrayBoxes, variableToArrayPointers }
+}
+
+/**
+ * Creates the box of the two-dimensional array that `node`, a variable, points to, drawn on line `row`, together with
+ * one box per row of the array. All rows share the width of the widest cell and the length of the longest row.
+ */
+function createTwoDimArrayBox (node: DataStructureGraphNode, row: number, minCellWidth: number): TwoDimArrayBox {
+  const arrayNode = node.childDataStructureGraphNodes[0]
+  const cellWidth = Math.max(...arrayNode.childDataStructureGraphNodes.map(child => getCellWidth(child, minCellWidth)))
+  const maxLength = Math.max(...arrayNode.childDataStructureGraphNodes.map(child => child.childDataStructureGraphNodes.length))
+  const parentDimensions: [number, number] = [arrayNode.childDataStructureGraphNodes.length, maxLength]
+  const twoDimArrayBox: TwoDimArrayBox = {
+    ...arrayNode,
+    kind: 'TwoDimArrayBox',
+    row,
+    cellWidth,
+    dimensions: parentDimensions,
+    childDataStructureGraphNodes: arrayNode.childDataStructureGraphNodes.map((child, i): TwoDimArrayRowBox => {
+      return {
+        ...child,
+        kind: 'TwoDimArrayRowBox',
+        parentArrayBox: undefined,
+        rowIndex: i,
+        row,
+        cellWidth,
+        parentDimensions
+      }
+    })
+  }
+  twoDimArrayBox.childDataStructureGraphNodes.forEach(child => {
+    child.parentArrayBox = twoDimArrayBox
+  })
+  return twoDimArrayBox
 }
 
 export function createRowYCoordinates (variableToArrayPointers: VariableToArrayPointer[], arrayBoxes: ArrayBox[]) {
@@ -199,25 +219,60 @@ export function createIndexLabels (
         }
         // add index labels
         indexedArrayBoxes
-          .filter(array => array.kind !== 'TwoDimArrayRowBox')
+          .filter(array => array.kind !== 'TwoDimArrayRowBox' ||
+            (validParsedIndexLabelSetting.variableNames.length === 1 && isRowOfVariable(array, validParsedIndexLabelSetting.arrayName)))
+          // the column label (`j` in `grid[i][j]`) needs columns; a one-dimensional array of the same name has none
+          .filter(array => i === 0 || array.kind === 'TwoDimArrayBox')
           .forEach(array => {
-            const arrayBox = i > 0 ? (array as TwoDimArrayBox).childDataStructureGraphNodes[0] : array
-            if (arrayBox) {
+            const arrayBox = i > 0 ? (array as TwoDimArrayBox).childDataStructureGraphNodes[0] : columnLabelArrayBox(array)
+            // several rows can name the same variable at the same array, e.g. `numbers[i]` and `[i]`: draw it once
+            if (arrayBox && !hasIndexLabel(indexLabels, arrayBox, variableName)) {
               addIndexLabel(indexLabels, { arrayBox, text: variableName, cellIndex: value, changed: (variable.traceElement as Var).changed, isGhost: false })
             }
           })
       })
     })
   ghostIndexLabelCandidates.forEach(ghostIndexLabelCandidate => {
-    if (!indexLabels.find(indexLabel => indexLabel.text === ghostIndexLabelCandidate.text &&
-      (indexLabel.arrayBox.traceElement as HeapArray).id === (ghostIndexLabelCandidate.arrayBox.traceElement as HeapArray).id)) {
+    const arrayBox = columnLabelArrayBox(ghostIndexLabelCandidate.arrayBox)
+    if (!hasIndexLabel(indexLabels, arrayBox, ghostIndexLabelCandidate.text)) {
       addIndexLabel(
         indexLabels,
-        { arrayBox: ghostIndexLabelCandidate.arrayBox, text: ghostIndexLabelCandidate.text, cellIndex: ghostIndexLabelCandidate.cellIndex, changed: false, isGhost: true }
+        { arrayBox, text: ghostIndexLabelCandidate.text, cellIndex: ghostIndexLabelCandidate.cellIndex, changed: false, isGhost: true }
       )
     }
   })
   return indexLabels
+}
+
+/**
+ * Whether a variable called `variableName` points to this row of a two-dimensional array, as `row` does after
+ * `int[] row = grid[1]`. Every row also has the two-dimensional array's heap node as parent, which carries that
+ * array's name (`grid`), so only a parent that is a variable counts.
+ */
+function isRowOfVariable (rowBox: TwoDimArrayRowBox, variableName: string) {
+  return !!rowBox.parentDataStructureGraphNodes?.some(parent => parent.label === variableName && parent.traceElement?.kind === 'Var')
+}
+
+/**
+ * The box whose index labels are drawn at an array: for a row of a two-dimensional array, the array's first row,
+ * which holds the column labels above the grid; otherwise the box itself. Rows have no free space between them, so a
+ * label of any row, for example `row[j]` after `int[] row = grid[1]`, goes above the same column of the grid. Sharing
+ * the first row's box also lets `addIndexLabel` spread several labels of one column and `hasIndexLabel` draw a label
+ * text only once there.
+ */
+function columnLabelArrayBox (arrayBox: ArrayBox): ArrayBox {
+  return arrayBox.kind === 'TwoDimArrayRowBox' && arrayBox.parentArrayBox
+    ? arrayBox.parentArrayBox.childDataStructureGraphNodes[0]
+    : arrayBox
+}
+
+/**
+ * Whether `indexLabels` already has a label with this text at this array, at any cell. A label's text names one
+ * variable or index expression, so a second label with the same text at the same array would only repeat it.
+ */
+function hasIndexLabel (indexLabels: IndexLabel[], arrayBox: ArrayBox, text: string) {
+  const arrayId = (arrayBox.traceElement as HeapArray).id
+  return indexLabels.some(indexLabel => indexLabel.text === text && (indexLabel.arrayBox.traceElement as HeapArray).id === arrayId)
 }
 
 function handleSourceVariables (
@@ -356,8 +411,9 @@ export function createGhostIndexLabelsAndCopyAnimations (
   const vanishedSourceVariables: VanishedSourceVariable[] = []
 
   if (component.traceState) {
-    for (let i = 0; i < component.traceState.stackAfterExecution.length; i++) {
-      const stackFrame: StackFrame = component.traceState.stackAfterExecution[i]
+    // From the current frame down to `main`. A frame's index in the stack is its stack frame number (main is 0).
+    for (let stackFrameNumber = component.traceState.stackAfterExecution.length - 1; stackFrameNumber >= 0; stackFrameNumber--) {
+      const stackFrame: StackFrame = component.traceState.stackAfterExecution[stackFrameNumber]
       stackFrame.arrayAccessValues
         .filter(arrayAccessValue => arrayAccessValue.evaluated)
         .forEach(arrayAccessValue => {
@@ -366,7 +422,6 @@ export function createGhostIndexLabelsAndCopyAnimations (
             return
           }
 
-          const stackFrameNumber = component.traceState!.stackAfterExecution.length - 1 - i
 
           handleSourceVariables(
             arrayAccessValue,
@@ -427,7 +482,9 @@ export function detectArrayAccesses (
   if (component.traceState) {
     let nrOfDetected = 0
 
-    component.traceState.stackAfterExecution.forEach(stackFrame => {
+    // From the current frame down to `main`, so the current method's index labels are detected first.
+    const framesFromTop = [...component.traceState.stackAfterExecution].reverse()
+    framesFromTop.forEach(stackFrame => {
       stackFrame.arrayAccessValues
         .forEach((arrayAccessValue: ArrayAccessValue) => {
           const accessedArrayBox = arrayBoxes.find(array => (array.traceElement as HeapArray).id === arrayAccessValue.arrayObjectId)

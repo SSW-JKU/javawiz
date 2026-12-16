@@ -27,7 +27,7 @@ function memoryViewStoreMocks (): Plugin {
 }
 
 for (const showMemory of [false, true]) {
-  test(`Memory View hover colors and edges can be found by SVG id${showMemory ? ' with byte sizes' : ''}`, async () => {
+  test(`Memory View hovers color exactly the expected cells and arrows${showMemory ? ' with byte sizes' : ''}`, async () => {
     const vite = await createTestServer({
       plugins: [memoryViewStoreMocks()],
     })
@@ -39,3 +39,64 @@ for (const showMemory of [false, true]) {
     }
   })
 }
+
+test('Memory View array hover colors its incoming String backing field and arrow when visible', async () => {
+  const vite = await createTestServer({ plugins: [memoryViewStoreMocks()] })
+  try {
+    const module = await vite.ssrLoadModule('/test/memoryViewHoverCoverage.testSupport.ts')
+    module.runDetailedStringHoverAssertions(assert)
+  } finally {
+    await vite.close()
+  }
+})
+
+test('Memory View keeps every hovered element and says why each element is highlighted', async () => {
+  const vite = await createTestServer({ plugins: [memoryViewStoreMocks()] })
+  try {
+    const module = await vite.ssrLoadModule('/test/memoryViewHoverCoverage.testSupport.ts')
+    module.runHighlightReasonAssertions(assert)
+  } finally {
+    await vite.close()
+  }
+})
+
+test('Memory View highlights follow a step taken while the mouse rests on an element', async () => {
+  const vite = await createTestServer({ plugins: [memoryViewStoreMocks()] })
+  try {
+    const module = await vite.ssrLoadModule('/test/memoryViewHoverCoverage.testSupport.ts')
+    module.runStaleHighlightAssertions(assert)
+  } finally {
+    await vite.close()
+  }
+})
+
+test('Memory View highlights the full object a hovered variable points to with the Full Object setting', async () => {
+  const vite = await createTestServer({ plugins: [memoryViewStoreMocks()] })
+  try {
+    const module = await vite.ssrLoadModule('/test/memoryViewHoverCoverage.testSupport.ts')
+    module.runFullObjectAssertions(assert)
+  } finally {
+    await vite.close()
+  }
+})
+
+test('Memory View highlights every object reachable from a hovered variable with the Transitive setting', async () => {
+  const vite = await createTestServer({ plugins: [memoryViewStoreMocks()] })
+  try {
+    const module = await vite.ssrLoadModule('/test/memoryViewHoverCoverage.testSupport.ts')
+    module.runTransitiveAssertions(assert)
+  } finally {
+    await vite.close()
+  }
+})
+
+
+test('Memory View highlights referenced objects only for the kinds of hovered elements checked in the hover setting', async () => {
+  const vite = await createTestServer({ plugins: [memoryViewStoreMocks()] })
+  try {
+    const module = await vite.ssrLoadModule('/test/memoryViewHoverCoverage.testSupport.ts')
+    module.runReferenceHighlightSourceAssertions(assert)
+  } finally {
+    await vite.close()
+  }
+})

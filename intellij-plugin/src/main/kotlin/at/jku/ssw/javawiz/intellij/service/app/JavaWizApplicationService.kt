@@ -23,18 +23,18 @@ class JavaWizApplicationService : Disposable {
     // For persistent storage, we would have to define IntelliJ settings
     val TEMP_DIR_PATH: String by lazy {
         val version = Props.PLUGIN_VERSION
+        val home = Path.of(System.getProperty("user.home"))
+        removeOldExtractionFolder(home)
 
-        // Version-stamped subdirectory: <home>/javawiz/<version>/
+        // Version-stamped subdirectory: <home>/.javawiz/intellij-plugin/<version>/
         // This ensures files from previous plugin versions (e.g. renamed Vite
         // content-hashed frontend assets) never linger alongside the current ones.
-        /* This does not work on Ubuntu if using a browser installed via snap.
-        Such browsers run in a sandbox and cannot access files outside of the home directory (and those in the home directory must not be hidden).
-        val versionedDir = Paths.get(System.getProperty("java.io.tmpdir"), Props.TEMP_DIR_NAME, version)
-        */
-        val versionedDir = Path.of(System.getProperty("user.home"), Props.PLUGIN_EXTRACTION_PATH, version)
+        // A hidden folder is fine: the start page is opened by JCEF, IntelliJ's built-in browser, which
+        // runs inside the IDE and can read hidden folders. Snap-confined system browsers, which cannot, are never used.
+        val versionedDir = home.resolve(Props.PLUGIN_EXTRACTION_PATH).resolve(version)
 
-        // Delete sibling version directories before creating ours. Keep the cleanup scoped
-        // to version-like names so an unexpected directory under javawiz-tmp is not removed.
+        // Delete sibling version directories before creating ours. The parent must be a folder that
+        // only holds plugin versions (never ~/.javawiz itself, which also holds the logs).
         val parentDir = versionedDir.parent.toFile()
         if (parentDir.exists()) {
             parentDir.listFiles()
@@ -175,5 +175,31 @@ class JavaWizApplicationService : Disposable {
     override fun dispose() {
         print("JavaWizService disposed")
         // Here we can add code that should be executed when IntelliJ ends
+    }
+}
+
+/** Name of the visible folder in the home folder into which plugin versions up to 2.4.3 extracted their files. */
+private const val OLD_EXTRACTION_FOLDER = "javawiz-intellij"
+
+/** Matches version folder names such as "2.4.3" or "2.4.3-SNAPSHOT". */
+private val VERSION_FOLDER_NAME = Regex("""^\d+\.\d+\.\d+.*""")
+
+/**
+ * Removes `<home>/javawiz-intellij`, where plugin versions up to 2.4.3 extracted their files.
+ *
+ * Deletes only the version folders in it (such as `2.4.3`), then the folder itself if it is then empty,
+ * so anything else a user put there stays. Does nothing if the folder does not exist.
+ */
+internal fun removeOldExtractionFolder(home: Path) {
+    val oldFolder = home.resolve(OLD_EXTRACTION_FOLDER).toFile()
+    if (!oldFolder.isDirectory) return
+    oldFolder.listFiles()
+        ?.filter { it.isDirectory && VERSION_FOLDER_NAME.matches(it.name) }
+        ?.forEach { versionFolder ->
+            println("Deleting old plugin extraction folder: ${versionFolder.absolutePath}")
+            versionFolder.deleteRecursively()
+        }
+    if (oldFolder.list()?.isEmpty() == true) {
+        oldFolder.delete()
     }
 }

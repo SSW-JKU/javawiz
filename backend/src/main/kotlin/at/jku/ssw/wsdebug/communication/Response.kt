@@ -27,3 +27,11 @@ class StepResultResponse(val request: Request, val data: StepResult) : Response(
 class InputResponse(val request: Request, val data: StepResult?) : Response() {
     override val status = TaskResult.SUCCESS
 }
+
+/** The backend's stdout and stderr logs of the current run, shortened by [at.jku.ssw.wsdebug.logging.readCurrentRunLog]. */
+data class DiagnosticsData(val stdoutLog: String, val stderrLog: String)
+
+/** Answers a [Diagnostics] request. Its data is not printed to the log, so the logs never copy themselves. */
+class DiagnosticsResponse(val request: Diagnostics, val data: DiagnosticsData) : Response() {
+    override val status = TaskResult.SUCCESS
+}

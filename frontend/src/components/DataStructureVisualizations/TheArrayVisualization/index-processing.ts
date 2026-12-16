@@ -1,5 +1,5 @@
 import { REGEX } from './constants'
-import { ParsedIndexLabelSetting, IndexLabelSetting } from './types'
+import { ArrayBox, ParsedIndexLabelSetting, IndexLabelSetting } from './types'
 
 // checks if the string of a settings index has the correct format
 export function checkIndexString (index: string) {
@@ -33,6 +33,25 @@ export function parseIndexLabelSetting (indexLabelSetting: IndexLabelSetting): P
   return { ...indexLabelSetting, isValid: false }
 }
 
+/**
+ * Whether an index row names an array that is not at the current step, for example `arr[i]` while the program's
+ * array is called `numbers`. Such a row draws nothing, so the settings table shows it gray. An array counts as
+ * present when a variable of that name points to it, the same test `createIndexLabels` uses to place labels.
+ * Wildcard rows (`[i]`, every array), invalid rows (already marked red), and detected rows return `false`.
+ *
+ *   isIndexLabelSettingWithoutArray(parse('arr[i]'), boxesOfNumbers)       // true
+ *   isIndexLabelSettingWithoutArray(parse('numbers[i]'), boxesOfNumbers)   // false
+ */
+export function isIndexLabelSettingWithoutArray (
+  setting: ParsedIndexLabelSetting,
+  arrayBoxes: readonly Pick<ArrayBox, 'parentDataStructureGraphNodes'>[]
+): boolean {
+  if (!setting.isValid || setting.isDetected || setting.arrayName === REGEX.arrayWildcard) {
+    return false
+  }
+  return !arrayBoxes.some(arrayBox => arrayBox.parentDataStructureGraphNodes?.some(parent => parent.label === setting.arrayName))
+}
+
 // builds the index label expression shown for an array access, e.g. `arr[i]`
 export function formatIndexLabelExpression (arrayName: string, variableName: string, index: number) {
   if (index === 0) {
@@ -62,17 +81,4 @@ export function checkIndexCoverage (
     }
   }
   return true
-}
-
-/**
- * Reads the index label settings that `TheArrayVisualization` saved in localStorage (`null` if nothing is saved).
- * Older versions saved the expression as `displayString`; such entries are converted to `expression`, so users
- * keep their saved labels.
- */
-export function parseSavedIndexLabelSettings (json: string | null): IndexLabelSetting[] {
-  if (!json) {
-    return []
-  }
-  const saved = JSON.parse(json) as (IndexLabelSetting & { displayString?: string })[]
-  return saved.map(({ displayString, ...setting }) => ({ ...setting, expression: setting.expression ?? displayString ?? '' }))
 }

@@ -12,7 +12,7 @@ plugins {
 }
 
 group = "at.jku.ssw"
-version = "2.4.3"
+version = "2.5.0"
 
 fun htmlEscape(value: String): String =
     value
@@ -250,12 +250,6 @@ intellijPlatform {
         changeNotes = renderIntellijChangeNotes()
     }
 
-    signing {
-        certificateChain.set(providers.environmentVariable("CERTIFICATE_CHAIN"))
-        privateKey.set(providers.environmentVariable("PRIVATE_KEY"))
-        password.set(providers.environmentVariable("PRIVATE_KEY_PASSWORD"))
-    }
-
     publishing {
         token.set(providers.environmentVariable("INTELLIJ_PUBLISH_TOKEN"))
     }
@@ -326,7 +320,7 @@ tasks {
         // Model-level tests need no display. Force headless AWT even on desktop Linux:
         // otherwise Wayland starts a persistent keyboard timer that fails thread-leak checks.
         systemProperty("java.awt.headless", "true")
-        // JavaWiz services extract files into ~/javawiz-intellij/<version> and delete other version
+        // JavaWiz services extract files into ~/.javawiz/intellij-plugin/<version> and delete other version
         // folders there. Give the test JVM its own home directory under build/ so tests never touch
         // a developer's installed plugin files.
         systemProperty("user.home", layout.buildDirectory.dir("test-home").get().asFile.absolutePath)
@@ -344,11 +338,13 @@ tasks {
     // `processResources` is Gradle's standard task for copying files from `src/main/resources`
     // into `build/resources/main`, from where they are later included in the plugin JAR.
     //
-    // In addition to copying the files, this task performs three build-time transformations:
+    // In addition to copying the files, this task performs four build-time transformations:
     // 1. Copy the JavaWiz logo into the location and filenames expected by JetBrains.
     // 2. Write the actual backend JAR filename into the copied config.properties.
     // 3. Replace `${placeholder}` tokens in the copied plugin.xml with values from
     //    config.properties.
+    // 4. Prepare the start page of the JavaWiz tool window (Default/default.html): copy the logo
+    //    and the title font next to it and write the plugin version into it.
     //
     // These transformations affect only generated files below `build/`; the source files in
     // `src/main/resources` remain unchanged.
@@ -389,9 +385,23 @@ tasks {
             }
         }
 
+        // The start page shows the white logo and the frontend's title font. The page is loaded
+        // as a local file and must work offline, so both are copied next to it unchanged.
+        from(rootProject.file("docs/img/wizard-hat.svg")) {
+            into("Default")
+        }
+        from(rootProject.file("frontend/src/assets/fonts/Unica_One/UnicaOne-Regular.ttf")) {
+            into("Default")
+        }
+
         // `filesMatching` applies the enclosed transformation only to copied files whose relative
         // path matches this glob. As above, `filter` examines the file line by line.
         //
+        // Show the installed version on the start page.
+        filesMatching("**/Default/default.html") {
+            filter { line -> line.replace("\${pluginVersion}", resourceVersion) }
+        }
+
         // Replace version-dependent configuration values with the common JavaWiz suite version.
         // This keeps the generated configuration synchronized without modifying the source file.
         filesMatching("**/Config/config.properties") {

@@ -3,8 +3,6 @@ import { colors } from '@/helpers/colors'
 import { shouldShowObjectFields } from '../DataStructureVisibility'
 import {
   CHANGED_VAR_COLOR,
-  MAIN_HEADER_BG_COLOR,
-  MAIN_HEADER_BG_COLOR_HOVER,
   MAX_FIELDS_THRESHOLD,
   MAX_SHOWN_FIELDS,
   MIN_WIDTH,
@@ -24,9 +22,7 @@ export class HeapVizHeapObject extends HeapVizHeapItem<ProcessedHeapObject> {
     return this.fields.slice(MAX_SHOWN_FIELDS).some(field => field.changed)
   }
   public get bgColor (): string {
-    return this.renderContext.hoverInfos().some(item => item.kind === 'HeapObject' && item.objId === this.id)
-      ? MAIN_HEADER_BG_COLOR_HOVER.toLowerCase()
-      : MAIN_HEADER_BG_COLOR.toLowerCase()
+    return this.headerBgColor
   }
   /** Uses the same class-level policy for field rows, traversal, and reference edges. */
   public get fieldsAreVisible (): boolean {
@@ -43,8 +39,9 @@ export class HeapVizHeapObject extends HeapVizHeapItem<ProcessedHeapObject> {
     if (!this.fieldsAreVisible)
       return ''
 
-    return this.fields.filter(e => e.value instanceof HeapVizReferenceVal && e.isExpanded)
-      .slice(0, this.numberOfVisibleObjectFields())
+    // Only shown field rows get edges: a hidden field's target is not drawn as a heap node.
+    return this.fields.slice(0, this.numberOfVisibleObjectFields())
+      .filter(e => e.value instanceof HeapVizReferenceVal && e.isExpanded)
       .map(e => e.edges())
       .join(NewLine)
   }

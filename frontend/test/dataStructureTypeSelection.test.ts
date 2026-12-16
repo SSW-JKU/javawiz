@@ -95,3 +95,10 @@ test('reports missing fields for every participating runtime class', () => {
   )
   assert.equal(formatMissingFields([]), '')
 })
+
+test('writes nested classes as in the source code in the missing-field message', () => {
+  assert.equal(
+    formatMissingFields([{ className: 'HelloWorld$Node', fieldNames: ['val'] }]),
+    'Cannot visualize classes with missing fields (HelloWorld.Node: val). Check the configured field names.'
+  )
+})

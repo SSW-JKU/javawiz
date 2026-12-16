@@ -1,4 +1,5 @@
 import type { strict as StrictAssert } from 'node:assert'
+import { heapMap } from './heapMap'
 import { runDot } from './graphviz.testSupport'
 import { createPinia, setActivePinia } from 'pinia'
 import type {
@@ -109,7 +110,7 @@ function constructorFrame (thisReference: number): StackFrame {
   }
 }
 
-/** Builds a trace state; with several frames, the innermost one comes first, as in the trace. */
+/** Builds a trace state; with several frames, `main` comes first and the innermost one last, as in the trace. */
 function traceState (frames: StackFrame | StackFrame[], heap: ProcessedHeapItem[], staticFields: StaticVar[] = []): ProcessedTraceState {
   const stack = [frames].flat()
   const exampleClass: LoadedClass = {
@@ -126,10 +127,10 @@ function traceState (frames: StackFrame | StackFrame[], heap: ProcessedHeapItem[
     localUri: '',
     line: 1,
     stateIndex: 0,
-    heapBeforeExecution: heap,
+    heapBeforeExecution: heapMap(heap),
     stackBeforeExecution: stack,
     loadedClassesBeforeExecution: loadedClasses,
-    heapAfterExecution: heap,
+    heapAfterExecution: heapMap(heap),
     stackAfterExecution: stack,
     loadedClassesAfterExecution: loadedClasses
   }
@@ -238,7 +239,7 @@ export function runUnreferencedObjectAssertions (assert: typeof StrictAssert): v
  */
 export function runReturnedObjectBelowReferencedAssertions (assert: typeof StrictAssert): void {
   const main = mainFrame([nodeLocal('head', 1)])
-  const inConstructor = heapObjectBoxes(assert, renderDot(traceState([constructorFrame(3), main], [node(3), node(1, 2), node(2)])))
+  const inConstructor = heapObjectBoxes(assert, renderDot(traceState([main, constructorFrame(3)], [node(3), node(1, 2), node(2)])))
   const afterReturnState = traceState(main, [node(1, 2), node(2), node(3, undefined, true)])
   const afterReturn = heapObjectBoxes(assert, renderDot(afterReturnState))
 

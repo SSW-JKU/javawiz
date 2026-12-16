@@ -7,6 +7,7 @@ import { Console } from './Console'
 import { Extension, getAllFilesWithContents, listenAsync } from './extension';
 import * as vscode from 'vscode'
 import Shared from '../../shared/src/Shared'
+import { readSessionLog } from './Log'
 
 export class Communication {
   private static websocketServer: ws.server
@@ -108,6 +109,18 @@ export class Communication {
           } 
         }
       }
+      case 'getDiagnostics':
+        return {
+          message,
+          result: 'SUCCESS',
+          data: {
+            integration: 'vscode-extension',
+            ide: vscode.env.appName,
+            ideVersion: vscode.version,
+            extensionVersion: Extension.version,
+            log: readSessionLog()
+          }
+        }
       case 'consoleEnabled':
         Console.setWritingEnabled(message.consoleEnabled)
         return defaultResponse

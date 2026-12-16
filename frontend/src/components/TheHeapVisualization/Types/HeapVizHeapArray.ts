@@ -1,5 +1,5 @@
 import { ProcessedHeapArray } from '@/dto/TraceState';
-import { MAX_ARRAY_ELEMENTS, FONT_FACE_VALUES, MIN_WIDTH, CHANGED_VAR_COLOR, UNCHANGED_VAR_COLOR, WHITE, SUB_HEADER_BG_COLOR } from '../constants';
+import { MAX_ARRAY_ELEMENTS, FONT_FACE_VALUES, MIN_WIDTH, CHANGED_VAR_COLOR, UNCHANGED_VAR_COLOR, WHITE, SUB_HEADER_BG_COLOR, REFERENCE_DOT_CELL_WIDTH } from '../constants';
 import { HeapVizHeapItem } from './HeapVizHeapItem';
 import { HeapVizHeapArrayElementVar } from './HeapVizHeapArrayElementVar';
 import { HeapVizPrimitiveVal } from './HeapVizPrimitiveVal';
@@ -33,8 +33,9 @@ export class HeapVizHeapArray extends HeapVizHeapItem<ProcessedHeapArray> {
 
   public edges ():string {
 
-    return this.elements.filter(e => e.value instanceof HeapVizReferenceVal && e.isExpanded)
-      .slice(0,this.numberOfVisibleArrayElements())
+    // Only shown element rows get edges: a hidden element's target is not drawn as a heap node.
+    return this.elements.slice(0, this.numberOfVisibleArrayElements())
+      .filter(e => e.value instanceof HeapVizReferenceVal && e.isExpanded)
       .map(e => e.edges())
       .join('\n');
 
@@ -86,24 +87,26 @@ export class HeapVizHeapArray extends HeapVizHeapItem<ProcessedHeapArray> {
     const indexTitle = injectedTitleAttributes({ id: svgCellIdentifier(elem.identifier, SVG_CELL_SUFFIXES.index) })
     const pseudoTitle = injectedTitleAttributes({ id: svgCellIdentifier(elem.identifier, SVG_CELL_SUFFIXES.pseudo) })
     const valueTitle = injectedTitleAttributes({ id: svgCellIdentifier(elem.identifier, SVG_CELL_SUFFIXES.value) })
+    const bytesTitle = injectedTitleAttributes({ id: svgCellIdentifier(elem.identifier, SVG_CELL_SUFFIXES.bytes) })
 
     const memoryDetails = this.renderContext.showMemory
-      ? `<td width="${MIN_WIDTH}" align="right" bgcolor="${WHITE}"><b>${this.elements[index].getTotalBytes()}</b></td>`
+      ? `<td width="${MIN_WIDTH}" align="right" title="${bytesTitle}" bgcolor="${elem.bgColor}"><b>${elem.getTotalBytes()}</b></td>`
       : ''
     const indexColumnSpan = this.renderContext.showMemory ? ' colspan="2"' : ' colspan="3"'
+    // An expanded reference renders no value. Graphviz drops the whole label for an empty tag such as `<b></b>`.
+    const value = elem.render()
+    const styledValue = value ? `<${elem.textTag}>${value}</${elem.textTag}>` : ''
 
     return `<tr>
               ${memoryDetails}
-              <td${indexColumnSpan} width="${MIN_WIDTH}" title="${indexTitle}" bgcolor="${SUB_HEADER_BG_COLOR}">
+              <td${indexColumnSpan} width="${MIN_WIDTH}" title="${indexTitle}" bgcolor="${elem.cellBackground(SUB_HEADER_BG_COLOR)}">
                 <font color="${elem.textColor}">
                   <${elem.textTag}>[${index}]</${elem.textTag}>
                 </font>
               </td>
-              <td align="right" cellpadding="0" cellspacing="0" title="${pseudoTitle}" port="${elem.port}" sides="LTB" bgcolor="${elem.bgColor}">
-                <font color="white">&nbsp;</font>
-              </td>
-              <td align="left" cellpadding="0" cellspacing="0" title="${valueTitle}" sides="RTB" bgcolor="${elem.bgColor}">
-                <${elem.textTag}>${elem.render()}</${elem.textTag}>
+              <td align="right" cellpadding="0" cellspacing="0" title="${pseudoTitle}" port="${elem.port}" sides="LTB" bgcolor="${elem.bgColor}" width="${REFERENCE_DOT_CELL_WIDTH}"></td>
+              <td align="left" cellpadding="0" cellspacing="0" title="${valueTitle}" sides="RTB" bgcolor="${elem.bgColor}" width="${REFERENCE_DOT_CELL_WIDTH}">
+                ${styledValue}
               </td>
             </tr>`;
 
@@ -215,8 +218,10 @@ export class HeapVizHeapArray extends HeapVizHeapItem<ProcessedHeapArray> {
     if (memoryMode) {
       dotString += '<tr>'
       for (let i = 0; i < nVisibleElements; i++) {
-        dotString += `<td width="${MIN_WIDTH}" align="right" bgcolor="${this.bgColor}"><font color="${this.textColor}">`
-        dotString += `<b>${this.elements[i].value.getTotalBytes()}</b>`
+        const element = this.elements[i]
+        const title = injectedTitleAttributes({ id: svgCellIdentifier(element.identifier, SVG_CELL_SUFFIXES.bytes) })
+        dotString += `<td width="${MIN_WIDTH}" align="right" title="${title}" bgcolor="${element.bgColor}"><font color="${this.textColor}">`
+        dotString += `<b>${element.value.getTotalBytes()}</b>`
         dotString += '</font></td>'
       }
       dotString += '</tr>';

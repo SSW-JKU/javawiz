@@ -5,10 +5,13 @@ package at.jku.ssw.wsdebug.compilation
 import at.jku.ssw.wsdebug.OperationIdAllocator
 import at.jku.ssw.wsdebug.communication.FilepathAndContent
 import at.jku.ssw.wsdebug.compilation.ast.AbstractSyntaxTree
+import at.jku.ssw.wsdebug.compilation.ast.AstGenerator
 import at.jku.ssw.wsdebug.compilation.ast.CallFixup
-import at.jku.ssw.wsdebug.compilation.ast.generateAst
+import at.jku.ssw.wsdebug.compilation.ast.lang.AstFile
+import at.jku.ssw.wsdebug.compilation.ast.showsImplicitConstructor
 import at.jku.ssw.wsdebug.compilation.instrumentation.*
 import com.sun.source.util.SourcePositions
+import com.sun.tools.javac.code.Flags
 import com.sun.tools.javac.tree.JCTree
 import java.io.File
 import java.io.StringWriter
@@ -34,12 +37,11 @@ fun compile(
     mainUri: String,
     sources: List<FilepathAndContent>,
     additionalSources: List<FilepathAndContent>,
-    useFileManager: Boolean,
     timing: CompileTimingReport? = null,
     timingLabel: String = "javac"
 ): CompileResult {
     timing?.openBlock(timingLabel)
-    println("OnTheFlyCompiler.compile called with mainUri '$mainUri', sources '${sources.map { it.localUri }}', additionalSources '${additionalSources.map { it.localUri }}', useFileManager '$useFileManager'")
+    println("OnTheFlyCompiler.compile called with mainUri '$mainUri', sources '${sources.map { it.localUri }}', additionalSources '${additionalSources.map { it.localUri }}'")
 
     val tSetup = timing?.now()
     val javac: JavaCompiler = ToolProvider.getSystemJavaCompiler()
@@ -61,12 +63,10 @@ fun compile(
         timing.add("setup: ${timing.elapsed(tSetup)}ms (${sourceFiles.size} source files, ${additionalSourceFiles.size} additional files)")
     }
 
-    if (useFileManager) {
-        val tFileManager = timing?.now()
-        initializeFileManager(fileManager, mainUri, allSources)
-        if (tFileManager != null) {
-            timing.add("initializeFileManager: ${timing.elapsed(tFileManager)}ms")
-        }
+    val tFileManager = timing?.now()
+    initializeFileManager(fileManager, mainUri, allSources)
+    if (tFileManager != null) {
+        timing.add("initializeFileManager: ${timing.elapsed(tFileManager)}ms")
     }
 
     val tGetTask = timing?.now()
@@ -85,11 +85,21 @@ fun compile(
         timing.add("task.call: ${timing.elapsed(tCall)}ms")
     }
     timing?.closeBlock("(${sources.size} files)")
-    return CompileResult(
-        success,
-        outWriter.toString(),
-    )
+    return CompileResult(success, withoutCompilationInputDir(outWriter.toString()))
 }
+
+/**
+ * javac names the files it finds through the source path by their full path in the temporary input directory, for example
+ * `C:\...\JavaWiz-on-the-fly-compiler123\p\Helper.java:4: error: ...`. Cuts that directory off and writes the rest of the path
+ * with `/`, so the user sees `p/Helper.java:4:`, the way javac names the main file.
+ */
+internal fun withoutCompilationInputDir(
+    output: String,
+    inputDir: String = COMPILATION_INPUT_DIR.toAbsolutePath().toString(),
+    separator: Char = File.separatorChar
+): String =
+    // The file path ends at the ':' before the line number; file names cannot contain ':' on Windows.
+    Regex(Regex.escape(inputDir + separator) + "([^:\\r\\n]*)").replace(output) { it.groupValues[1].replace(separator, '/') }
 
 private fun initializeFileManager(fileManager: StandardJavaFileManager, mainUri: String, sourceFiles: List<FakeJavaSourceFile>) {
     File(COMPILATION_OUTPUT_DIR).deleteRecursively()
@@ -99,8 +109,15 @@ private fun initializeFileManager(fileManager: StandardJavaFileManager, mainUri:
     File(COMPILATION_INPUT_DIR.toAbsolutePath().toString()).deleteRecursively()
     Files.createDirectories(COMPILATION_INPUT_DIR)
 
-    // consider subdirectories that contain main class (e.g. /src/) as possible sources roots
-    val sourcePaths = listOf(COMPILATION_INPUT_DIR) + (Paths.get(mainUri).parent?.map { COMPILATION_INPUT_DIR.resolve(it) } ?: listOf())
+    // Only the main file is compiled directly; javac finds the other files through the source path, under a folder whose
+    // subfolders match their package, for example p.Helper as p/Helper.java. The backend does not know which folder that is,
+    // so every folder that encloses the main file is a candidate, from the outermost to the innermost. For the main file
+    // app/src/main/java/p/Main.java, the source path is the input folder, app, app/src, app/src/main, app/src/main/java,
+    // and app/src/main/java/p. The input folder comes first because it also holds JavaWiz's own files, such as In.java.
+    val enclosingFolders = Paths.get(mainUri).parent?.let { mainFolder ->
+        (1..mainFolder.nameCount).map { COMPILATION_INPUT_DIR.resolve(mainFolder.subpath(0, it)) }
+    } ?: listOf()
+    val sourcePaths = listOf(COMPILATION_INPUT_DIR) + enclosingFolders
 
     fileManager.setLocation(StandardLocation.SOURCE_PATH, sourcePaths.map { it.toFile() })
 
@@ -139,7 +156,7 @@ fun modifyAndComputeParseInfos(
         timing.add("collectTypeNames: ${timing.elapsed(t0)}ms (${typeNames.size} classes)")
 
         val t1 = timing.now()
-        val ast = generateAst(tree, callFixup, positioning)
+        val astFile = AstGenerator(positioning, callFixup).generateAstFile(tree)
         timing.add("generateAst: ${timing.elapsed(t1)}ms (${typeNames.size} classes)")
 
         val t2 = timing.now()
@@ -176,17 +193,20 @@ fun modifyAndComputeParseInfos(
         timing.add("generateWarnings: ${timing.elapsed(t8)}ms (${featureWarnings.size} warnings)")
         val unsupportedFeatures = detectUnsupportedFeatures(tree)
 
+        val sourceInfo = SourceFileInfo(
+            typeNames,
+            mainClassDeclaration?.let { packageDot + it.name },
+            methodLines(astFile),
+            initializerLines(tree, positioning),
+            conditions.map { it.content },
+            arrayAccesses,
+        )
         val parseInfo = ParseInfo(
             tree.sourceFile.name,
             packageDot.replace('.', '/') + tree.sourceFile.name.substringAfterLast('/'),
             content,
             modified,
-            arrayAccesses,
-            conditions.map { it.content },
-            ast,
-            typeNames,
-            mainClassDeclaration?.let { packageDot + it.name },
-            methodLines(ast),
+            AbstractSyntaxTree(astFile, tree.sourceFile.name, sourceInfo),
             featureWarnings,
             unsupportedFeatures
         )
@@ -195,6 +215,10 @@ fun modifyAndComputeParseInfos(
     } catch (e: NullPointerException) {
         /*
         * In all known cases, NPE is thrown when symbol table is not completely filled due to compile error.
+        * The confirmed case is a class that another file in the same package already declares: javac reports
+        * "duplicate class" and creates no symbols for the second class's methods (see CallFixup.registerMethodOrConstructor).
+        * The request handler now refuses duplicate classes before this point, so this catch is a safety net; it still
+        * reports every file left out here to the user as a warning.
         * I know no other way of checking whether a syntactically correct file contributes to a compile error.
         * If a compile error occurs, we do not want to stop handling the request but instead move on to files with complete symbol table.
         * Therefore, we just ignore files with incomplete symbol table.
@@ -205,14 +229,41 @@ fun modifyAndComputeParseInfos(
     }
 }
 
-private fun methodLines(ast: AbstractSyntaxTree): Set<Int> {
+private fun methodLines(astFile: AstFile): Set<Int> {
     val result = mutableSetOf<Int>()
-    ast.file.classes
+    astFile.classes
         .flatMap { it.methods }
         .forEach {
             result.addAll(IntRange(it.begin, it.end))
         }
     return result.toSet()
+}
+
+/**
+ * Returns the lines of the instance field initializers (`int b = 2;`) and instance initializer blocks (`{ c = 7; }`)
+ * of every class in [tree] whose constructor steps are shown: classes that declare a constructor in the source, and
+ * classes whose implicit constructor is shown (see [showsImplicitConstructor]).
+ *
+ * Java runs these as part of each constructor, right after `super(...)`, so the debugger stops on them inside `<init>`.
+ * Their lines lie outside every method, so the debugger would otherwise hide these steps like those of a hidden
+ * implicit constructor. The other classes without a constructor in the source are left out: their initializers stay
+ * hidden, together with the implicit constructor that runs them. javac adds that implicit constructor to the tree with
+ * the flag [Flags.GENERATEDCONSTR]; record classes and their canonical constructors cannot have instance initializers.
+ */
+private fun initializerLines(tree: JCTree.JCCompilationUnit, positioning: Positioning): Set<Int> {
+    fun lines(decl: JCTree.JCClassDecl): List<Int> {
+        val hasSourceConstructor = decl.members.any {
+            it is JCTree.JCMethodDecl && it.sym?.isConstructor == true && (it.mods.flags and Flags.GENERATEDCONSTR) == 0L
+        }
+        val constructorShown = hasSourceConstructor || showsImplicitConstructor(decl.sym)
+        val initializers = if (!constructorShown) emptyList() else decl.members.filter {
+            (it is JCTree.JCVariableDecl && it.init != null && (it.mods.flags and Flags.STATIC.toLong()) == 0L) ||
+                    (it is JCTree.JCBlock && (it.flags and Flags.STATIC.toLong()) == 0L)
+        }
+        return initializers.flatMap { positioning.getBeginLine(it)..positioning.getEndLine(it) } +
+                decl.members.filterIsInstance<JCTree.JCClassDecl>().flatMap { lines(it) }
+    }
+    return tree.typeDecls.filterIsInstance<JCTree.JCClassDecl>().flatMap { lines(it) }.toSet()
 }
 
 /** Returns the first top-level class, record, enum, or implicit class of a compact source file that declares a `main` method. */
@@ -253,15 +304,13 @@ data class ParseInfo(
     val packageExtendedUri: String,
     val source: String,
     val modifiedSource: String,
-    val arrayAccesses: List<ArrayAccess>,
-    val conditions: List<String>,
     val ast: AbstractSyntaxTree,
-    val typeNames: List<String>,
-    val mainClass: String?,
-    val methodLines: Set<Int>,
     val featureWarnings: Set<String>,
     val unsupportedFeatures: Set<UnsupportedFeature>
-)
+) {
+    /** What the backend learned about this file while compiling it. It is stored once, in the syntax tree sent to the frontend. */
+    val sourceInfo get() = ast.sourceInfo
+}
 
 fun getTypeNames(packageDot: String, tree: JCTree.JCClassDecl): List<String> {
     val flatInnerClassDeclarations = tree.members.filterIsInstance<JCTree.JCClassDecl>()

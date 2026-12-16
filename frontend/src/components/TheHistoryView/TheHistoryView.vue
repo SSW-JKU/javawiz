@@ -10,6 +10,9 @@
         <label class="history-option">
           <input v-model="showArrayInitialization" type="checkbox"> Show Array Init Steps
         </label>
+        <label class="history-option">
+          <input v-model="showObjectInitialization" type="checkbox"> Show Object Init Steps
+        </label>
         <div class="dropdown">
           <div class="dropdown-trigger">
             <button
@@ -54,9 +57,11 @@
               'current-match-highlight': currentHighlightedEntry === entry
             }"
             :data-history-entry-key="entry.key"
-            :style="getIndentStyle(historyState.state.stackAfterExecution, entry.isCall, entry.extraIndent)"
+            :style="{ marginLeft: `${historyEntryIndentLevel(historyState.state, entry) * 40}px` }"
             @click="jumpToState(historyState.state.stateIndex)"
-            @mouseover="hoverStore.changeLine({ lineNr: historyState.state.line, localUri: historyState.state.localUri })"
+            @mouseover="hoverStore.changeLine(entry.location
+              ? { lineNr: entry.location.line, localUri: entry.location.localUri }
+              : { lineNr: historyState.state.line, localUri: historyState.state.localUri })"
             @mouseout="hoverStore.changeLine({ lineNr: -1, localUri: historyState.state.localUri })">
             <img
               :src="historyEntryIcons[entry.icon]"
@@ -64,7 +69,7 @@
               aria-hidden="true"
               class="history-icon">
             <div class="line-number">
-              {{ historyState.state.line }}
+              {{ entry.location?.line ?? historyState.state.line }}
             </div>
             <div class="history-content">
               {{ entry.text }}
@@ -103,10 +108,10 @@
 <script setup lang="ts">
 import { useGeneralStore } from '@/store/GeneralStore';
 import { useHoverStore } from '@/store/HoverStore';
-import { computed, ref, watch, nextTick } from 'vue';
+import { computed, ref, toRef, watch, nextTick } from 'vue';
+import { useSettingsStore } from '@/store/SettingsStore';
 import VizSetting from '@/components/VizSetting.vue';
 import { useVisualizationStore } from '@/store/VisualizationStore';
-import { StackFrame } from '@/dto/TraceState';
 import arrowUpIcon from '@/assets/icons/controls/arrow-small-up.svg';
 import arrowDownIcon from '@/assets/icons/controls/arrow-small-down.svg';
 import globeIcon from '@/assets/icons/history-view/globe.svg';
@@ -121,9 +126,11 @@ import {
   addSourceLineMatches,
   buildFilteredHistoryStates,
   buildShownMethodFilters,
+  createStaticFieldDeclarationLookup,
   createHistoryLookup,
   createSourceLineLookup,
   findHighlightedHistoryEntries,
+  historyEntryIndentLevel,
   shownMethodFilterKey,
   parseDslFilter
 } from './historyFiltering';
@@ -152,8 +159,11 @@ const visualizationStore = useVisualizationStore()
 const hoverStore = useHoverStore()
 const overlayStore = useOverlayStore()
 
-const showFieldAssignments = ref(true)
-const showArrayInitialization = ref(false)
+// The checkboxes change the saved settings through these refs.
+const historySettings = useSettingsStore().history
+const showFieldAssignments = toRef(historySettings, 'showFieldAssignments')
+const showArrayInitialization = toRef(historySettings, 'showArrayInitialization')
+const showObjectInitialization = toRef(historySettings, 'showObjectInitialization')
 const historyListContainer = ref<HTMLElement | null>(null);
 const searchQuery = ref('');
 const currentMatchIndex = ref(-1);
@@ -169,11 +179,14 @@ const filteredHistoryStates = computed(() => {
     trace,
     showFieldAssignments: showFieldAssignments.value,
     showArrayInitialization: showArrayInitialization.value,
+    showObjectInitialization: showObjectInitialization.value,
     isShownMethod,
+    getStaticFieldDeclaration: staticFieldDeclarationLookup.value,
     formatter,
     lookup: historyLookup
   });
 });
+const staticFieldDeclarationLookup = computed(() => createStaticFieldDeclarationLookup(generalStore.asts));
 const sourceLineLookup = computed(() => createSourceLineLookup(generalStore.debugger.getCompiledSources()));
 // A string, so typing a structured filter does not recompute the displayed rows.
 const sourceSearchText = computed(() => dslFilter.value?.kind === 'source' ? dslFilter.value.text : null);
@@ -304,22 +317,6 @@ function classes (index: number) {
   } else if (index === currentStateIndex.value) {
     return 'current-line'
   }
-}
-
-/**
- * Calculates horizontal indentation from call-stack depth.
- *
- * @param stack - Stack whose depth determines indentation.
- * @param isCall - Whether the entry represents a call and needs call-specific depth adjustment.
- * @param extraLevel - Additional logical indentation levels.
- * @returns An inline style object containing the left margin, or an empty object when no stack is available.
- */
-function getIndentStyle (stack: StackFrame[], isCall: boolean = false, extraLevel: number = 0) {
-  if (!stack) return {};
-  const depth = stack.length;
-  const logicalDepth = isCall ? depth - 2 : depth - 1;
-  const indent = Math.max(0, logicalDepth + extraLevel) * 40;
-  return { marginLeft: `${indent}px` };
 }
 
 </script>
@@ -458,6 +455,17 @@ function getIndentStyle (stack: StackFrame[], isCall: boolean = false, extraLeve
 .history-item:hover {
   box-shadow: 0 2px 5px rgba(0,0,0,0.1);
   transform: translateX(2px);
+}
+
+/*
+ * The entry under the mouse is hovered: its line is shown in the code editor and the Tabular View.
+ * The past, current, and future classes are listed so this rule outranks their backgrounds below,
+ * also for the green current step and the gray future steps. A search match (`!important`) still wins.
+ */
+.past-line .history-item:hover,
+.current-line .history-item:hover,
+.future-line .history-item:hover {
+  background-color: var(--jw-hovered-background);
 }
 
 .line-number {

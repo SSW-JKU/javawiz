@@ -1,13 +1,15 @@
-import { HoverInfo } from './types'
+import type { StackFrame } from '@/dto/TraceState'
+import type { HoverInfo, HoverMethodCall } from './types'
 
 // Hover infos describe an element by its data (class, method, name, referenced object), not by an
 // identifier string, so every view can match them against its own elements without knowing their ids.
 
-export function createHoverLine (lineNr: number, localUri: string): HoverInfo {
+export function createHoverLine (lineNr: number, localUri: string, stateIndex?: number): HoverInfo {
   return {
     kind: 'Line',
     lineNr,
-    localUri
+    localUri,
+    ...(stateIndex === undefined ? {} : { stateIndex })
   }
 }
 
@@ -24,6 +26,34 @@ export function createHoverMethod (clazz: string, method: string): HoverInfo {
     class: clazz,
     method
   }
+}
+
+export function createHoverMethodCall (clazz: string, method: string, stackDepth: number, entryStateIndex: number): HoverMethodCall {
+  return {
+    kind: 'MethodCall',
+    class: clazz,
+    method,
+    stackDepth,
+    entryStateIndex
+  }
+}
+
+/** The call a stack frame stands for, given the frame's depth counted from `main` (0). */
+export function methodCallOfFrame (frame: StackFrame, stackDepth: number): HoverMethodCall {
+  return createHoverMethodCall(frame.class, frame.method, stackDepth, frame.entryStateIndex)
+}
+
+/**
+ * The receiver a stack frame's call runs on: the object of `this`, or the class for a static method.
+ * The Sequence Diagram View sends it together with the call, because a box or arrow sits on that receiver's lifeline.
+ */
+export function receiverOfFrame (frame: StackFrame): HoverInfo {
+  return frame.this ? createHoverHeapObject(frame.this.reference) : createHoverClass(frame.class)
+}
+
+/** True if `a` and `b` are the same method call: entered in the same trace state at the same depth. */
+export function sameMethodCall (a: HoverMethodCall, b: HoverMethodCall): boolean {
+  return a.entryStateIndex === b.entryStateIndex && a.stackDepth === b.stackDepth
 }
 
 export function createHoverCondition (clazz: string, expression: string): HoverInfo {
@@ -70,11 +100,12 @@ export function createHoverHeapObject (objId: number): HoverInfo {
   }
 }
 
-export function createHoverArrayCell (objId: number, index: number): HoverInfo {
+export function createHoverArrayCell (objId: number, index: number, reference: number): HoverInfo {
   return {
     kind: 'ArrayCell',
     objId,
-    index
+    index,
+    reference
   }
 }
 
@@ -84,22 +115,5 @@ export function createHoverField (objId: number, name: string, reference: number
     objId,
     name,
     reference
-  }
-}
-
-export function createHoverMethodCall (name: string, methodCallId: number, time: number): HoverInfo {
-  return {
-    kind: 'MethodCall',
-    name,
-    methodCallId,
-    time
-  }
-}
-
-export function createHoverBox (index: number, start: number): HoverInfo {
-  return {
-    kind: 'Box',
-    index,
-    start
   }
 }

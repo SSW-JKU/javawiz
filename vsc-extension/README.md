@@ -27,6 +27,7 @@ If the VS Code setting `java.jdt.ls.java.home` is set, JavaWiz uses that JDK, ju
 After installing JavaWiz from the VSCode marketplace and opening a .java file with a main method, the tool can be started by either:
 - clicking <kbd>Debug with JavaWiz</kbd> above the main method, or
 - right click into the opened editor and selecting <kbd>Debug with JavaWiz</kbd> from the context menu, or
+- right-clicking a Java file with a main method in the Explorer and selecting <kbd>Debug with JavaWiz</kbd>, or
 - using the shortcut <kbd>CTRL + SHIFT + J</kbd>.
 
 ### Navigation

@@ -1,127 +1,109 @@
-import { HoverInfo } from '@/hover/types'
+import type { HoverInfo, HoverMethodCall } from '@/hover/types'
 import { HoverSynchronizer } from '@/hover/HoverSynchronizer'
 import { Arrow, Box, LifeLine } from '@/components/TheSequenceDiagram/types'
-import {createHoverBox, createHoverClass, createHoverHeapObject, createHoverMethod, createHoverMethodCall} from '@/hover/hoverinfo-builder'
-import { getBoxByIndex } from '@/components/TheSequenceDiagram/data-utils'
-import { getReferencesOfHoveredHeapItem } from '@/components/TheHeapVisualization/hover'
-import { HeapVizTraceState } from '../TheHeapVisualization/Types/HeapVizTraceState'
+import { createHoverClass, createHoverHeapObject, sameMethodCall } from '@/hover/hoverinfo-builder'
 
-export function isHighlightedArrow (hoveredInfos: HoverInfo[], arrow: Arrow, boxes: Box[]): boolean {
-  return hoveredInfos.some(info => {
-    if (arrow.kind === 'Return') {
-      for (let i = 0; i < boxes.length; i++) {
-        if (boxes[i].returnArrow && boxes[i].returnArrow === arrow
-            && info.kind === 'MethodCall'
-            && info.methodCallId === boxes[i].methodCallId
-            && boxes[i].callArrow && boxes[i].callArrow?.time
-            && boxes[i].callArrow?.time === info.time) {
-          return true
-        }
-      }
-      return info.kind === 'MethodCall' && info.methodCallId === arrow.methodCallId && arrow.time && arrow.time === info.time
-    } else {
-      return info.kind === 'MethodCall' && info.methodCallId === arrow.methodCallId && arrow.time && arrow.time === info.time
-    }
-  })
+// A call arrow, its activation box, and its return arrow are three drawings of one method call (`call`), which runs on
+// the object or class of a lifeline (`receiver`). Hovering any of them sends both as hovered elements. Every view then
+// colors the parts of that call and the receiver orange, wherever it shows them.
+//
+// The `isHovered…` matchers tell whether an element is hovered itself, so the view colors it orange. The `isHighlighted…`
+// matchers take every highlight, the hovered ones included, and also match elements derived from a hovered element,
+// such as the arrows a hovered call makes inside its box, which the view colors green.
+
+/** True if `infos` contain `call`, the call a box or arrow stands for. */
+function containsCall (infos: readonly HoverInfo[], call: HoverMethodCall | undefined): boolean {
+  return call !== undefined && infos.some(info => info.kind === 'MethodCall' && sameMethodCall(info, call))
 }
 
-export function isHighlightedBox (hoveredInfos: HoverInfo[], box: Box): boolean {
-  return hoveredInfos.some(info => {
-    return (info.kind === 'Box' && info.index === box.index) || (info.kind === 'MethodCall' && info.methodCallId === box.methodCallId && info.time === box.start)
-  })
+/** True if the hovered elements contain the call this box stands for. */
+export function isHoveredBox (hovered: readonly HoverInfo[], box: Box): boolean {
+  return containsCall(hovered, box.call)
 }
 
-export function isHighlightedRefArrow (hoveredInfos: HoverInfo[], arrow: Arrow, arrows: Arrow[], boxes: Box[], timeIdx: number): boolean {
-  if (arrow.time === undefined) {
+/** True if the hovered elements contain the call this arrow belongs to: its call arrow, or its return arrow. */
+export function isHoveredArrow (hovered: readonly HoverInfo[], arrow: Arrow): boolean {
+  return containsCall(hovered, arrow.call)
+}
+
+/**
+ * True if the object or class this lifeline stands for is hovered: the lifeline header itself, the receiver of a hovered
+ * box or arrow, or the same object or class hovered in another view.
+ */
+export function isHoveredLifeLine (hovered: readonly HoverInfo[], lifeLine: LifeLine): boolean {
+  return hovered.some(info =>
+    (info.kind === 'HeapObject' && lifeLine.heapObjectId !== undefined && info.objId === lifeLine.heapObjectId) ||
+    (info.kind === 'Class' && lifeLine.heapObjectId === undefined && info.class === lifeLine.className))
+}
+
+/** True if any highlight names the call this arrow belongs to. */
+export function isHighlightedArrow (highlighted: HoverInfo[], arrow: Arrow): boolean {
+  return containsCall(highlighted, arrow.call)
+}
+
+/** True if any highlight names the call this box stands for. */
+export function isHighlightedBox (highlighted: HoverInfo[], box: Box): boolean {
+  return containsCall(highlighted, box.call)
+}
+
+/**
+ * True if `arrow` is made inside the box of a highlighted call, for example the calls a hovered method makes.
+ * A constructor arrow counts from the box's start; the box's own return arrow does not count.
+ */
+export function isHighlightedRefArrow (highlighted: HoverInfo[], arrow: Arrow, boxes: Box[], timeIdx: number): boolean {
+  if (arrow.time === undefined || arrow.kind === 'Return')
     return false
-  }
-  for (const info of hoveredInfos) {
-    if (info.kind === 'MethodCall' && info.methodCallId !== arrow.methodCallId) {
-      for (const a of arrows) {
-        if (a.kind === 'Return' && a.methodCallId === info.methodCallId) {
-          const end = a.time
-          const box = boxes.find(b => b.methodCallId === info.methodCallId)
-          if (end && arrow.time > info.time && arrow.time <= end && arrow.kind !== 'Return' && box && arrow.fromBoxIndex === box.index) {
-            return true
-          }
-        }
-      }
-    } else if (info.kind === 'Box') {
-      const box = getBoxByIndex(info.index, boxes)
-      if (box) {
-        const end = box.end ?? timeIdx
-        if (arrow.fromBoxIndex === box.index) {
-          if (arrow.kind === 'Constructor') {
-            return arrow.time >= box.start && arrow.time <= end
-          } else if (arrow.kind !== 'Return') {
-            return arrow.time > box.start && arrow.time < end
-          }
-          return false
-        }
-      }
-    }
-  }
-  return false
+  return boxes.some(box => {
+    if (arrow.fromBoxIndex !== box.index || !containsCall(highlighted, box.call) || containsCall([box.call!], arrow.call))
+      return false
+    const end = box.end ?? timeIdx
+    return arrow.kind === 'Constructor'
+      ? arrow.time! >= box.start && arrow.time! <= end
+      : arrow.time! > box.start && arrow.time! < end
+  })
 }
 
-export function isHighlightedLifeLine (hoveredInfos: HoverInfo[], arrows: Arrow[], lifeLine: LifeLine): boolean {
-  for (const info of hoveredInfos) {
-    if ((info.kind === 'MethodCall' && info.time === lifeLine.start - 1 && arrows.some(a => a.kind === 'Constructor' && a.to === lifeLine)) ||
-        ((info.kind === 'HeapObject' && lifeLine.heapObjectId && info.objId === lifeLine.heapObjectId) ||
-            (info.kind === 'Class' && lifeLine.heapObjectId === undefined && info.class === lifeLine.className)) ||
-        (info.kind === 'Local' && info.name === lifeLine.label && info.reference === lifeLine.heapObjectId)) {
-      return true
-    }
-  }
-  return false
+/** True if any highlight names this lifeline's object or class, or a variable named like the lifeline that points to its object. */
+export function isHighlightedLifeLine (highlighted: HoverInfo[], lifeLine: LifeLine): boolean {
+  return isHoveredLifeLine(highlighted, lifeLine) ||
+    highlighted.some(info => info.kind === 'Local' && info.name === lifeLine.label && info.reference === lifeLine.heapObjectId)
 }
 
-export function getArrowHoverInfo (arrow: Arrow, state: HeapVizTraceState) {
-  const hoverInfos: HoverInfo[] = []
-  if (arrow.methodCallId !== -1 && arrow.time) {
-    if (arrow.kind === 'Constructor' && arrow.to && arrow.to.heapObjectId) {
-      const hoverHeapObject = createHoverHeapObject(arrow.to.heapObjectId)
-      if (!hoverInfos.includes(hoverHeapObject)) hoverInfos.push(hoverHeapObject)
-      const addHoverInfos = getReferencesOfHoveredHeapItem(arrow.to.heapObjectId, state)
-      for (const info of addHoverInfos) {
-        if (!hoverInfos.includes(info)) hoverInfos.push(info)
-      }
-    }
-    hoverInfos.push(createHoverMethodCall(arrow.label, arrow.methodCallId, arrow.time))
-  }
-  if ((arrow.reference || arrow.this) && arrow.to) {
-    const addHoverInfos = getLifeLineHoverInfo(arrow.to.className, arrow.to.heapObjectId, state)
-    for (const info of addHoverInfos) {
-      if (!hoverInfos.includes(info)) hoverInfos.push(info)
-    }
-  }
-  return hoverInfos
+/**
+ * The lifeline as a hover target: its object, or only its class for a static lifeline.
+ * A lifeline without a heap object id (or with id 0, which no object has) is static.
+ */
+function lifeLineTarget (lifeLine: LifeLine): { class: string, heapObjectId?: number } {
+  return lifeLine.heapObjectId ? { class: lifeLine.className, heapObjectId: lifeLine.heapObjectId } : { class: lifeLine.className }
 }
 
-export function getBoxHoverInfo (index: number, time: number, clazz: string, callArrow: Arrow | undefined, heapObjectId: number | undefined, state: HeapVizTraceState) {
-  const hoverInfos: HoverInfo[] = []
-  hoverInfos.push(createHoverBox(index, time))
-  getLifeLineHoverInfo(clazz, heapObjectId, state).forEach(i => hoverInfos.push(i))
-  if (callArrow) hoverInfos.push(createHoverMethod(clazz, callArrow.label.substring(callArrow.label.indexOf(' ') + 1, callArrow.label.indexOf('(') - 1)))
-  return hoverInfos
+/**
+ * The hovered elements of a call arrow or return arrow: its method call and the call's receiver.
+ * A constructor arrow drawn for an object found in a field stands for no call; it sends the object it creates.
+ */
+export function getArrowHoverInfos (arrow: Arrow): HoverInfo[] {
+  if (arrow.call && arrow.receiver)
+    return [arrow.call, arrow.receiver]
+  return arrow.to ? [getLifeLineHoverInfo(arrow.to)] : []
 }
 
-export function getLifeLineHoverInfo (className: string, heapObjectId: number | undefined, state: HeapVizTraceState) {
-  const hoverInfos: HoverInfo[] = []
-  if (heapObjectId) {
-    const hoverHeapObject = createHoverHeapObject(heapObjectId)
-    if (!hoverInfos.includes(hoverHeapObject)) hoverInfos.push(createHoverHeapObject(heapObjectId))
-    const addHoverInfos = getReferencesOfHoveredHeapItem(heapObjectId, state)
-    for (const info of addHoverInfos) {
-      if (!hoverInfos.includes(info)) hoverInfos.push(info)
-    }
-  } else {
-    const hoverClass = createHoverClass(className)
-    if (!hoverInfos.includes(hoverClass)) hoverInfos.push(createHoverClass(className))
-  }
-  return hoverInfos
+/**
+ * The hovered elements of an activation box: its method call and the call's receiver.
+ * A box drawn for an object found in a field stands for no call; it sends the object of its lifeline.
+ */
+export function getBoxHoverInfos (box: Box): HoverInfo[] {
+  if (box.call && box.receiver)
+    return [box.call, box.receiver]
+  return [getLifeLineHoverInfo(box.lifeLine)]
 }
 
-export function onHover (hoverInfos: HoverInfo[]) {
-  HoverSynchronizer.hover(hoverInfos)
+/** The hover info for a lifeline: its object, or its class for a static lifeline. */
+export function getLifeLineHoverInfo (lifeLine: LifeLine): HoverInfo {
+  const { class: clazz, heapObjectId } = lifeLineTarget(lifeLine)
+  return heapObjectId !== undefined ? createHoverHeapObject(heapObjectId) : createHoverClass(clazz)
+}
+
+/** Sends the elements under the mouse: one element, or a method call together with its receiver. */
+export function onHover (hovered: readonly HoverInfo[]) {
+  HoverSynchronizer.hover(hovered)
 }

@@ -1,6 +1,7 @@
 import * as vscode from 'vscode'
 import { Extension } from './extension'
 import { buildExtensionModeUrl } from './ExtensionModeUrl'
+import { log } from './Log'
 
 
 
@@ -29,9 +30,13 @@ export class Webview {
       }
     )
     Webview.subscriptions.push(panel)
-    panel.webview.html = Webview.getHTMLiFrame(buildExtensionModeUrl(port, communicationPort, debuggerPort))
+    log('JavaWiz panel opened')
+    panel.webview.html = Webview.getHTMLiFrame(buildExtensionModeUrl(port, communicationPort, debuggerPort, Date.now()))
     Webview.subscriptions.push(
-      panel.onDidDispose(() => Extension.endDebug())
+      panel.onDidDispose(() => {
+        log('JavaWiz panel closed')
+        Extension.endDebug()
+      })
     )
   }
 

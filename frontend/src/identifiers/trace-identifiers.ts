@@ -96,6 +96,11 @@ export function stackFrameIdentifier (stackFrameNumber: number): string {
   return `stackframe_${stackFrameNumber}`
 }
 
+/** Identifier of the class header record above its static fields, e.g. `class_Main`. */
+export function loadedClassIdentifier (loadedClass: Pick<LoadedClass, 'class'>): string {
+  return `class_${sanitizeIdentifier(loadedClass.class)}`
+}
+
 /**
  * Identifier of a root variable: a static field when there is no stack frame, otherwise a local
  * variable in stack frame `stackFrameNumber` (0 = `main`). This matches the root nodes built by
@@ -142,9 +147,8 @@ export function rawVarIdentifier (target: Var, traceState: TraceState): string {
     if (staticField) return staticFieldIdentifier(loadedClass, staticField)
   }
 
-  const reversedStack = [...traceState.stack].reverse()
-  for (let stackFrameNumber = 0; stackFrameNumber < reversedStack.length; stackFrameNumber++) {
-    const localVar = reversedStack[stackFrameNumber].localVariables.find(candidate => isSameVar(candidate, target))
+  for (let stackFrameNumber = 0; stackFrameNumber < traceState.stack.length; stackFrameNumber++) {
+    const localVar = traceState.stack[stackFrameNumber].localVariables.find(candidate => isSameVar(candidate, target))
     if (localVar) return stackLocalIdentifier(stackFrameNumber, localVar)
   }
 
@@ -152,11 +156,11 @@ export function rawVarIdentifier (target: Var, traceState: TraceState): string {
 }
 
 export function stackFrameNumberForRawStackFrame (traceState: Pick<TraceState, 'stack'>, stackFrame: StackFrame): number {
-  const reversedStackFrameIndex = [...traceState.stack].reverse().findIndex(candidate => candidate === stackFrame)
-  if (reversedStackFrameIndex < 0) {
+  const stackFrameNumber = traceState.stack.indexOf(stackFrame)
+  if (stackFrameNumber < 0) {
     throw new Error('Cannot build heap visualization identifiers for a stack frame that was not found in the provided TraceState.')
   }
-  return reversedStackFrameIndex
+  return stackFrameNumber
 }
 
 export const SVG_CELL_SUFFIXES = {

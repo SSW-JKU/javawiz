@@ -1,4 +1,6 @@
 import { Arrow, Box, LifeLine } from '@/components/TheSequenceDiagram/types'
+import type { HoverInfo, HoverMethodCall } from '@/hover/types'
+import { methodCallOfFrame, receiverOfFrame } from '@/hover/hoverinfo-builder'
 import { HeapItem, HeapObject, LoadedClass, LocalVar, StackFrame, TraceState, Val, Var } from '@/dto/TraceState'
 import { getArrowDirection, getBoxesForLifeLine, getLifeLineClassWithoutPackageAndOuterClass } from '@/components/TheSequenceDiagram/data-utils'
 import { getFirstBox } from '@/components/TheSequenceDiagram/drawing-utils'
@@ -51,6 +53,17 @@ export class SequenceDiagramHistory {
       const end = batchStartIndices[this.replayedBatches + 1] ?? states.length
       this.addTraceStates(states.slice(start, end), start)
     }
+  }
+
+  /**
+   * The method call of the frame `stack[depth]` and the object or class it runs on, for the box and arrows of that call.
+   * A frame's index in the stack is its depth: `main` is 0.
+   * The call keeps the identity it got when it was entered (see `StackFrame.entryStateIndex`), so a return arrow
+   * created from the popped frame names the same call as its call arrow and box.
+   */
+  private static callOf (stack: StackFrame[], depth: number): { call: HoverMethodCall, receiver: HoverInfo } {
+    const frame = stack[depth]
+    return { call: methodCallOfFrame(frame, depth), receiver: receiverOfFrame(frame) }
   }
 
   // returns all lifelines up until a specified state index
@@ -233,16 +246,22 @@ export class SequenceDiagramHistory {
     if (!previous) {
       return
     }
-    if (previous.stack.length === current.stack.length || current.stack[0].class.includes('java.')) {
+    const currentTop = current.stack.at(-1)!
+    if (previous.stack.length === current.stack.length || currentTop.class.includes('java.')) {
       return
     }
-    for (let i = 0; i < (previous.stack.length - current.stack.length); i++) {
-      const fromLifeLine = this.getLifeLine(previous.stack[i])!
-      const toLifeLine = this.getLifeLine(current.stack[0])!
-      if (previous.stack[i]!.class.includes('java.') || !current.stack[i]) {
-        continue
+    // The popped frames, from the previous top frame down to the new stack size.
+    for (let depth = previous.stack.length - 1; depth >= current.stack.length; depth--) {
+      const popped = previous.stack[depth]
+      // The frame of the current stack that is as far below its top as the popped frame was below the previous top.
+      const sameDistanceFromTop = current.stack.at(depth - previous.stack.length)
+      const fromLifeLine = this.getLifeLine(popped)!
+      const toLifeLine = this.getLifeLine(currentTop)!
+      // The object is constructed when its outermost constructor returns, not when a `super(...)` call returns.
+      if (popped.method === '<init>' && previous.stack[depth - 1]?.this?.reference !== popped.this?.reference) {
+        this.endConstructorBoxes(fromLifeLine, stateIdx)
       }
-      if (this.getLabel(current, i).includes('void <init', 0)) {
+      if (popped.class.includes('java.') || !sameDistanceFromTop) {
         continue
       }
       const methodCall = this.getMethodCall(fromLifeLine, toLifeLine, this.timeIdx)
@@ -263,7 +282,9 @@ export class SequenceDiagramHistory {
         direction: getArrowDirection(fromLifeLine, toLifeLine),
         isHidden: false,
         changed: true,
-        line: current.stack[0].line
+        line: currentTop.line,
+        // The call that ends here is the popped frame, with the depth and entry state index it was entered with.
+        ...SequenceDiagramHistory.callOf(previous.stack, depth)
       }
       for (let j = 0; j < this.boxes.length; j++) {
         const box = this.boxes[j]
@@ -276,6 +297,21 @@ export class SequenceDiagramHistory {
       this.timeIdxStateIdxMap.set(this.timeIdx, stateIdx)
       this.timeIdx++
     }
+  }
+
+  /**
+   * Ends the boxes still open on the lifeline of an object whose constructor has just returned: the box that
+   * `getCallerBox` started for the constructor's calls. The constructor's return is not drawn as an arrow, because its
+   * constructor arrow starts no box either.
+   */
+  private endConstructorBoxes (lifeLine: LifeLine | null, stateIdx: number): void {
+    const openBoxes = getBoxesForLifeLine(lifeLine, this.boxes).filter(box => box.end === undefined)
+    if (openBoxes.length === 0) {
+      return
+    }
+    openBoxes.forEach(box => { box.end = this.timeIdx })
+    this.timeIdxStateIdxMap.set(this.timeIdx, stateIdx)
+    this.timeIdx++
   }
 
   // returns the needed depth of an arrow
@@ -337,12 +373,47 @@ export class SequenceDiagramHistory {
     return lastBox
   }
 
+  /**
+   * The box that a call made in the state after `previous` starts from, on the lifeline of the calling frame.
+   * An object's lifeline has no box while its constructor runs, because the constructor arrow points at the lifeline's
+   * header. When that constructor makes a call, for example `init()` or `super()`, the object gets a box at this time
+   * step, which ends when its constructor returns (see `endConstructorBoxes`). A constructor that calls nothing keeps
+   * its object without a box.
+   */
+  private getCallerBox (fromLifeLine: LifeLine, previous: TraceState, stateIdx: number): Box {
+    const caller = previous.stack.at(-1)!
+    const hasOpenBox = getBoxesForLifeLine(fromLifeLine, this.boxes).some(box => box.end === undefined)
+    if (caller.method === '<init>' && !hasOpenBox) {
+      const constructorBox: Box = {
+        lifeLine: fromLifeLine,
+        index: this.boxIndex,
+        start: this.timeIdx,
+        // An id of its own: a return ends the boxes with the id of its call, and the call made now gets the next id.
+        methodCallId: this.methodCallId++,
+        ...SequenceDiagramHistory.callOf(previous.stack, previous.stack.length - 1),
+        depth: 0,
+        isDrawn: true,
+        wasDrawn: true,
+        prevState: 'expanded',
+        currState: 'expanded',
+        stepOver: false,
+        changed: true
+      }
+      this.boxes.push(constructorBox)
+      this.boxIndex++
+      this.timeIdxStateIdxMap.set(this.timeIdx, stateIdx)
+      this.timeIdx++
+    }
+    return this.getLastBoxForLifeLine(fromLifeLine)
+  }
+
   private createInitialCallArrow (current: TraceState, stateIdx: number) {
     if (current === null) {
       return
     }
-    const lifeLine = this.getLifeLine(current.stack[0])!
-    const label: string = this.getLabel(current, 0)
+    const topDepth = current.stack.length - 1
+    const lifeLine = this.getLifeLine(current.stack[topDepth])!
+    const label: string = this.getLabel(current.stack[topDepth])
     lifeLine.currState = 'expanded'
     const mainArrow: Arrow = {
       from: lifeLine,
@@ -359,7 +430,8 @@ export class SequenceDiagramHistory {
       isHidden: true,
       wasHidden: true,
       changed: true,
-      line: current.stack[0].line
+      line: current.stack[topDepth].line,
+      ...SequenceDiagramHistory.callOf(current.stack, topDepth)
     }
     const methodCallBox: Box = {
       lifeLine,
@@ -367,6 +439,7 @@ export class SequenceDiagramHistory {
       start: this.timeIdx,
       methodCallId: this.methodCallId,
       callArrow: mainArrow,
+      ...SequenceDiagramHistory.callOf(current.stack, topDepth),
       depth: this.mainDepth,
       isDrawn: true,
       currState: 'expanded',
@@ -392,7 +465,7 @@ export class SequenceDiagramHistory {
       if (current.stack.some(frame => frame.this && frame.this.reference === item.id)) {
         continue
       }
-      const fromLifeLine = this.getLifeLine(previous.stack[0])
+      const fromLifeLine = this.getLifeLine(previous.stack.at(-1)!)
       if (fromLifeLine === null) {
         continue
       }
@@ -413,7 +486,7 @@ export class SequenceDiagramHistory {
         direction: 'Right',
         isHidden: true,
         changed: true,
-        line: previous.stack[0].line
+        line: previous.stack.at(-1)!.line
       }
       this.addArrow(arrow)
 
@@ -433,29 +506,33 @@ export class SequenceDiagramHistory {
     if (previous.heap.length <= current.heap.length) {
       this.createConstructorArrows(previous, current, stateIdx)
     }
-    if (previous.stack[0]!.class.includes('java.')) {
+    const previousTop = previous.stack.at(-1)!
+    const currentTop = current.stack.at(-1)!
+    if (previousTop.class.includes('java.')) {
       return
     }
-    for (let i = 0; i < (current.stack.length - previous.stack.length); i++) {
-      const fromLifeLine = this.getLifeLine(previous.stack[0]) // TODO: is this safe if more than one stack frame is pushed at once?
-      const toLifeLine = this.getLifeLine(current.stack[i])
-      let label = this.getLabel(current, i)
+    // The pushed frames, from the new top frame down to the previous stack size.
+    for (let depth = current.stack.length - 1; depth >= previous.stack.length; depth--) {
+      const pushed = current.stack[depth]
+      const fromLifeLine = this.getLifeLine(previousTop) // TODO: is this safe if more than one stack frame is pushed at once?
+      const toLifeLine = this.getLifeLine(pushed)
+      let label = this.getLabel(pushed)
       if (label.includes('void <init', 0)) {
         label = 'constructor'
       }
-      if (current.stack[i].class.includes('java.')) {
+      if (pushed.class.includes('java.')) {
         continue
       }
       if (toLifeLine === null && label === 'constructor') {
-        label = current.stack[0].class.includes('[]') ? `${getLifeLineClassWithoutPackageAndOuterClass(current.stack[0].class)}` : 
-          `${getLifeLineClassWithoutPackageAndOuterClass(current.stack[0].class)} ()`
+        label = currentTop.class.includes('[]') ? `${getLifeLineClassWithoutPackageAndOuterClass(currentTop.class)}` :
+          `${getLifeLineClassWithoutPackageAndOuterClass(currentTop.class)} ()`
 
         let fromBoxIndex
         let from
         let fromDepth = 0
 
         if (fromLifeLine !== null) {
-          const lastBox = this.getLastBoxForLifeLine(fromLifeLine)
+          const lastBox = this.getCallerBox(fromLifeLine, previous, stateIdx)
           fromLifeLine.currState = 'expanded'
           from = fromLifeLine
           fromBoxIndex = lastBox.index
@@ -465,7 +542,7 @@ export class SequenceDiagramHistory {
           from,
           fromBoxIndex,
           label,
-          this: current.stack[0].this,
+          this: currentTop.this,
           kind: 'Constructor',
           methodCallId: this.methodCallId,
           fromDepth,
@@ -473,7 +550,8 @@ export class SequenceDiagramHistory {
           direction: 'Right',
           isHidden: true,
           changed: true,
-          line: previous.stack[0].line
+          line: previousTop.line,
+          ...SequenceDiagramHistory.callOf(current.stack, depth)
         }
 
         this.addArrow(newArrow)
@@ -486,8 +564,8 @@ export class SequenceDiagramHistory {
       if (fromLifeLine === null || toLifeLine === null) {
         return
       }
+      let lastBox = this.getCallerBox(fromLifeLine, previous, stateIdx)
       const [fromDepth, toDepth] = this.getArrowDepth(fromLifeLine, toLifeLine)
-      let lastBox = this.getLastBoxForLifeLine(fromLifeLine)
       if (fromLifeLine === toLifeLine) {
         const boxesForLifeLine = getBoxesForLifeLine(fromLifeLine, this.boxes)
         for (let j = 0; j < boxesForLifeLine.length; j++) {
@@ -496,15 +574,12 @@ export class SequenceDiagramHistory {
           }
         }
       }
-      console.log('lastBox: ', lastBox)
-      console.log('arrow name: ', label)
-      console.log('arrow fromBoxIndex: ', lastBox.index)
       const toBoxIndex = this.boxIndex
       fromLifeLine.currState = 'expanded'
       toLifeLine.currState = 'expanded'
       const newFromLifeLine = lastBox.lifeLine
       const direction = getArrowDirection(fromLifeLine, toLifeLine)
-      const line = previous.stack[0].line
+      const line = previousTop.line
       let newArrow: Arrow
       const common = {
         from: newFromLifeLine,
@@ -517,14 +592,20 @@ export class SequenceDiagramHistory {
         direction,
         isHidden: false,
         changed: true,
-        line
+        line,
+        ...SequenceDiagramHistory.callOf(current.stack, depth)
+      }
+      if (label === 'constructor' && fromLifeLine === toLifeLine) {
+        // A constructor that runs on the caller's own object: `super(...)` or `this(...)`. It is drawn as a call
+        // of the object to itself, with its own box, named after the class whose constructor runs, e.g. `Base ()`.
+        label = `${getLifeLineClassWithoutPackageAndOuterClass(pushed.class)} ()`
       }
       if (label === 'constructor') {
         label = toLifeLine.className.includes('[]') ? `${getLifeLineClassWithoutPackageAndOuterClass(toLifeLine.className)}` : 
           `${getLifeLineClassWithoutPackageAndOuterClass(toLifeLine.className)} ()`
         newArrow = {
           label,
-          this: current.stack[0].this,
+          this: currentTop.this,
           kind: 'Constructor',
           ...common
         }
@@ -541,6 +622,7 @@ export class SequenceDiagramHistory {
           start: this.timeIdx,
           methodCallId: this.methodCallId,
           callArrow: newArrow,
+          ...SequenceDiagramHistory.callOf(current.stack, depth),
           depth: toDepth,
           isDrawn: true,
           wasDrawn: true,
@@ -620,8 +702,8 @@ export class SequenceDiagramHistory {
   }
 
   // returns the label for a call arrow
-  private getLabel (current: TraceState, index: number): string {
-    return current.stack[index].displaySignature
+  private getLabel (frame: StackFrame): string {
+    return frame.displaySignature
   }
 
   // appends an arrow to the list of existing arrows
@@ -677,7 +759,8 @@ export class SequenceDiagramHistory {
   private searchLocalVariables (stack: StackFrame[], heap: HeapItem[], reference: number): [objectName: string | null, objectId: number | undefined] {
     let objectName = null
     let objectId: number | undefined
-    for (let i = 0; i < stack.length; i++) {
+    // From the current frame down to `main`; the last match wins.
+    for (let i = stack.length - 1; i >= 0; i--) {
       const localVariables: LocalVar[] = stack[i].localVariables
       for (let j = 0; j < localVariables.length; j++) {
         const localValue = localVariables[j].value
@@ -774,7 +857,7 @@ export class SequenceDiagramHistory {
     const heap: HeapItem[] = newState.heap
     let objectName = null
     let objectId: number | undefined = 0
-    const thisObject = stack[0].this
+    const thisObject = stack.at(-1)!.this
     if (thisObject) {
       /* SequenceDiagramHistory assumes that for every non-static frame,
          the this object can also be discovered through some “normal” program reference,
@@ -788,7 +871,7 @@ export class SequenceDiagramHistory {
       // For example, this is the case for non-static main classes.
       // There is a hidden "this" object behind the scenes but it is not referenced anywhere in code
       if (objectName === null) {
-        objectName = stack[0].class
+        objectName = stack.at(-1)!.class
         objectId = thisObject.reference
       }
     }
@@ -828,11 +911,18 @@ export class SequenceDiagramHistory {
     }
     const className = arrow.label.substring(0, arrow.label.indexOf(' '))
     const diffObject = this.getRefObject(current, reference)
-    const label = diffObject.objectName
-    if (diffObject.objectId === 0 || !label) {
+    let label = diffObject.objectName
+    let objectId = diffObject.objectId
+    // While its constructor runs, no variable or field refers to the new object yet.
+    // Its lifeline still starts now, without a name, so that its header reads `: Node`.
+    if (label === null && arrow.this) {
+      label = ''
+      objectId = reference
+    }
+    if (!objectId || label === null) {
       return
     }
-    if (this.lifeLines.some(lifeLine => lifeLine.heapObjectId === diffObject.objectId)) {
+    if (this.lifeLines.some(lifeLine => lifeLine.heapObjectId === objectId)) {
       return
     }
     this.timeIdxStateIdxMap.set(this.timeIdx, stateIdx)
@@ -840,7 +930,7 @@ export class SequenceDiagramHistory {
     const newLifeLine: LifeLine = {
       index: this.eventIdx,
       label,
-      heapObjectId: diffObject.objectId,
+      heapObjectId: objectId,
       start: this.timeIdx,
       className,
       currState: 'expanded',
@@ -896,14 +986,19 @@ export class SequenceDiagramHistory {
       const arrow = this.arrows[i]
       this.createTargetLifeLine(arrow, stateIdx, current)
     }
-    for (let i = 0; i < current.stack.length; i++) {
+    // The object of a running constructor gets its lifeline from createTargetLifeLine, one time step after
+    // its constructor arrow, so that the arrow points at the lifeline's header. Creating it in the loop
+    // below would instead give it the class of the calling frame, because the loop skips constructor frames.
+    const topIsConstructor = this.getLabel(current.stack.at(-1)!).includes('void <init')
+    // From the current frame down to `main`.
+    for (let i = current.stack.length - 1; i >= 0; i--) {
       let name = current.stack[i].class
       if (name.includes('java.')) {
         name = 'java'
       } else if (name.includes('jdk.')) {
         name = 'jdk'
       }
-      let label = this.getLabel(current, i)
+      let label = this.getLabel(current.stack[i])
       if (label.includes('void <init', 0)) {
         label = 'constructor'
       }
@@ -914,7 +1009,7 @@ export class SequenceDiagramHistory {
         let found: boolean = false
         for (let j = 0; j < this.lifeLines.length; j++) {
           if (this.lifeLines[j].label === current.stack[i].class || (this.lifeLines[j].heapObjectId && current.stack.length > 0 &&
-              current.stack[0].this && this.lifeLines[j].heapObjectId === current.stack[0].this.reference)) {
+              current.stack.at(-1)!.this && this.lifeLines[j].heapObjectId === current.stack.at(-1)!.this!.reference)) {
             found = true
             break
           }
@@ -937,7 +1032,7 @@ export class SequenceDiagramHistory {
           this.eventIdx++
           this.timeIdx++
         }
-      } else if (this.lifeLines.every(lifeLine => lifeLine.heapObjectId !== object.objectId) && name !== 'java' && name !== 'jdk') {
+      } else if (!topIsConstructor && this.lifeLines.every(lifeLine => lifeLine.heapObjectId !== object.objectId) && name !== 'java' && name !== 'jdk') {
         const newLifeLine: LifeLine = {
           index: this.eventIdx,
           label: object.objectName,

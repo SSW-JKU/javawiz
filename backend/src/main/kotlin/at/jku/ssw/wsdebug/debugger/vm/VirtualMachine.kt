@@ -3,8 +3,6 @@ package at.jku.ssw.wsdebug.debugger.vm
 import at.jku.ssw.wsdebug.compilation.JAVAWIZ_CLASS
 import at.jku.ssw.wsdebug.compilation.JAVAWIZ_PACKAGE
 import at.jku.ssw.wsdebug.compilation.ParseInfo
-import at.jku.ssw.wsdebug.debugger.recording.HeapString
-import at.jku.ssw.wsdebug.debugger.recording.ReferenceVal
 import at.jku.ssw.wsdebug.debugger.recording.StepResult
 import at.jku.ssw.wsdebug.debugger.recording.TraceState
 import at.jku.ssw.wsdebug.debugger.vm.VirtualMachine.Companion.INTERNAL_CLASS_PATTERNS
@@ -183,43 +181,6 @@ interface VirtualMachine {
      * @return A map mapping fully qualified type names to their parse info.
      */
     fun generateParseInfoByTypeNames() = buildMap {
-        putAll(parseInfos.flatMap { info -> info.typeNames.map { name -> Pair(name, info) } })
-    }
-
-    /**
-     * Keeps heap objects visible for one extra step after a method returns.
-     *
-     * The returned object briefly has no variable pointing to it: the method's variables are already gone,
-     * but the caller has not stored the result yet. We copy the previous heap into this gap and mark its objects
-     * as `faked`, which tells the frontend to show them temporarily.
-     *
-     * Strings need their internal array to come along with them, but we do not want to force-show these backing arrays.
-     * The backing arrays are not marked as `faked`, which would show them in every mode of the Memory View.
-     * The Memory View's detailed mode can still find it by following the String's reference.
-     *
-     * @param traceState the state to which the previous heap objects are added
-     */
-    fun addFakeObjects(traceState: TraceState) {
-        val previousTraceState = getPreviousTraceState()
-
-        val previousMostInnerFrame = previousTraceState.stack.first()
-
-        // A smaller stack means that a method has just returned. Lambda returns do not create this gap.
-        if (traceState.stack.size < previousTraceState.stack.size && !previousMostInnerFrame.method.contains("lambda$")) {
-            val existingIds = traceState.heap.map { it.id }.toSet()
-            val previousStringArrayIds = previousTraceState.heap
-                .filterIsInstance<HeapString>()
-                .map { (it.charArr.value as ReferenceVal).reference }
-                .toSet()
-            val retainedHeapItems = previousTraceState.heap
-                .filter { it.id !in existingIds }
-                .map { previousItem ->
-                    // Force-show regular objects on every view by marking them as faked.
-                    // Also record String backing arrays, but do not mark them as `faked` -> no force show, but
-                    // displayable in "Data Structure Details" view.
-                    if (previousItem.id in previousStringArrayIds) previousItem else previousItem.copyAsFaked()
-                }
-            traceState.heap += retainedHeapItems
-        }
+        putAll(parseInfos.flatMap { info -> info.sourceInfo.typeNames.map { name -> Pair(name, info) } })
     }
 }

@@ -18,7 +18,7 @@ import {
 import { Selection, BaseType } from 'd3-selection'
 import { easeCubic } from 'd3-ease'
 import { DEFINITIONS } from '@/helpers/SvgDefinitions'
-import { isHighlightedArrow, isHighlightedRefArrow } from '@/components/TheSequenceDiagram/hover'
+import { isHighlightedArrow, isHighlightedRefArrow, isHoveredArrow } from '@/components/TheSequenceDiagram/hover'
 import { HoverInfo } from '@/hover/types'
 
 // checks whether a cross of a lifeline is visible or not and returns the according opacity
@@ -570,12 +570,13 @@ export function updateArrows (
   activeTimeIndices: number[],
   hiddenLifeLines: LifeLine[],
   elems: Elements,
-  hoveredInfos: HoverInfo[],
+  highlighted: HoverInfo[],
+  hovered: HoverInfo[],
   timeIdx: number
 ) {
-  updateCallArrows(u, activeTimeIndices, hiddenLifeLines, elems, hoveredInfos, timeIdx)
-  updateSelfCallArrows(u, activeTimeIndices, hiddenLifeLines, elems, hoveredInfos, timeIdx)
-  updateReturnArrows(u, activeTimeIndices, hiddenLifeLines, elems, hoveredInfos, timeIdx)
+  updateCallArrows(u, activeTimeIndices, hiddenLifeLines, elems, highlighted, hovered, timeIdx)
+  updateSelfCallArrows(u, activeTimeIndices, hiddenLifeLines, elems, highlighted, hovered, timeIdx)
+  updateReturnArrows(u, activeTimeIndices, hiddenLifeLines, elems, highlighted, hovered, timeIdx)
 }
 
 // updates the call arrows
@@ -584,7 +585,8 @@ function updateCallArrows (
   activeTimeIndices: number[],
   hiddenLifeLines: LifeLine[],
   { arrows, boxes, lifeLines }: Elements,
-  hoveredInfos: HoverInfo[],
+  highlighted: HoverInfo[],
+  hovered: HoverInfo[],
   timeIdx: number
 ) {
   u.select(`#${HTML.ids.callArrowLine}`)
@@ -597,7 +599,7 @@ function updateCallArrows (
     .duration(DURATION)
     .ease(easeCubic)
     .style('opacity', '1')
-    .attr('marker-end', d => chooseArrowType(d, hoveredInfos, { arrows, boxes, lifeLines }, timeIdx))
+    .attr('marker-end', d => chooseArrowType(d, hovered, highlighted, { arrows, boxes, lifeLines }, timeIdx))
   u.select(`#${HTML.ids.callArrowLine}`)
     .filter(d => !d.wasHidden! && !d.isHidden)
     .transition()
@@ -608,7 +610,7 @@ function updateCallArrows (
     .attr('y1', d => getYForArrow(LAYOUT.arrow.yOffset, activeTimeIndices, d, hiddenLifeLines, arrows, boxes))
     .attr('y2', d => getYForArrow(LAYOUT.arrow.yOffset, activeTimeIndices, d, hiddenLifeLines, arrows, boxes))
     .style('opacity', '1')
-    .attr('marker-end', d => chooseArrowType(d, hoveredInfos, { arrows, boxes, lifeLines }, timeIdx))
+    .attr('marker-end', d => chooseArrowType(d, hovered, highlighted, { arrows, boxes, lifeLines }, timeIdx))
   u.select(`#${HTML.ids.callTextLabel}`)
     .filter(d => d.wasHidden! && !d.isHidden)
     .attr('x', d => getXForArrowText(d, lifeLines))
@@ -638,7 +640,7 @@ function updateCallArrows (
     .duration(DURATION)
     .ease(easeCubic)
     .style('opacity', '1')
-    .attr('marker-end', d => chooseArrowType(d, hoveredInfos, { arrows, boxes, lifeLines }, timeIdx))
+    .attr('marker-end', d => chooseArrowType(d, hovered, highlighted, { arrows, boxes, lifeLines }, timeIdx))
   u.select(`#${HTML.ids.constructorLine}`)
     .filter(d => !d.wasHidden! && !d.isHidden)
     .transition()
@@ -649,7 +651,7 @@ function updateCallArrows (
     .attr('y1', d => getYForArrow(LAYOUT.arrow.constructor, activeTimeIndices, d, hiddenLifeLines, arrows, boxes) + LAYOUT.constructorOffset)
     .attr('y2', d => getYForArrow(LAYOUT.arrow.constructor, activeTimeIndices, d, hiddenLifeLines, arrows, boxes) + LAYOUT.constructorOffset)
     .style('opacity', '1')
-    .attr('marker-end', d => chooseArrowType(d, hoveredInfos, { arrows, boxes, lifeLines }, timeIdx))
+    .attr('marker-end', d => chooseArrowType(d, hovered, highlighted, { arrows, boxes, lifeLines }, timeIdx))
   u.select(`#${HTML.ids.constructorLabel}`)
     .filter(d => d.wasHidden! && !d.isHidden)
     .attr('x', d => getXForArrow(getXBaseForArrowText(d), d, lifeLines))
@@ -677,7 +679,8 @@ function updateSelfCallArrows (
   activeTimeIndices: number[],
   hiddenLifeLines: LifeLine[],
   { arrows, boxes, lifeLines }: Elements,
-  hoveredInfos: HoverInfo[],
+  highlighted: HoverInfo[],
+  hovered: HoverInfo[],
   timeIdx: number
 ) {
   u.select(`#${HTML.ids.selfCallArrowLine1}`)
@@ -730,7 +733,7 @@ function updateSelfCallArrows (
     .attr('y1', d => getYForArrow(LAYOUT.arrow.secYOffset, activeTimeIndices, d, hiddenLifeLines, arrows, boxes))
     .attr('y2', d => getYForArrow(LAYOUT.arrow.secYOffset, activeTimeIndices, d, hiddenLifeLines, arrows, boxes))
     .style('opacity', '1')
-    .attr('marker-end', d => chooseArrowType(d, hoveredInfos, { arrows, boxes, lifeLines }, timeIdx))
+    .attr('marker-end', d => chooseArrowType(d, hovered, highlighted, { arrows, boxes, lifeLines }, timeIdx))
   u.select(`#${HTML.ids.selfCallArrowLine3}`)
     .filter(d => d.wasHidden! && !d.isHidden)
     .attr('x1', d => getXForArrow(getCoordsForSelfCallArrow(d).line3.x1, d, lifeLines))
@@ -741,7 +744,7 @@ function updateSelfCallArrows (
     .duration(DURATION)
     .ease(easeCubic)
     .style('opacity', '1')
-    .attr('marker-end', d => chooseArrowType(d, hoveredInfos, { arrows, boxes, lifeLines }, timeIdx))
+    .attr('marker-end', d => chooseArrowType(d, hovered, highlighted, { arrows, boxes, lifeLines }, timeIdx))
   u.select(`#${HTML.ids.selfCallArrowText}`)
     .filter(d => !d.wasHidden! && !d.isHidden)
     .transition()
@@ -769,7 +772,8 @@ function updateReturnArrows (
   activeTimeIndices: number[],
   hiddenLifeLines: LifeLine[],
   { arrows, boxes, lifeLines }: Elements,
-  hoveredInfos: HoverInfo[],
+  highlighted: HoverInfo[],
+  hovered: HoverInfo[],
   timeIdx: number
 ) {
   u.select(`#${HTML.ids.returnArrowLine}`)
@@ -781,7 +785,7 @@ function updateReturnArrows (
     .attr('y1', d => getYForArrow(LAYOUT.arrow.return.yOffset, activeTimeIndices, d, hiddenLifeLines, arrows, boxes) + LAYOUT.returnOffset)
     .attr('y2', d => getYForArrow(LAYOUT.arrow.return.yOffset, activeTimeIndices, d, hiddenLifeLines, arrows, boxes) + LAYOUT.returnOffset)
     .style('opacity', '1')
-    .attr('marker-end', d => chooseArrowType(d, hoveredInfos, { arrows, boxes, lifeLines }, timeIdx))
+    .attr('marker-end', d => chooseArrowType(d, hovered, highlighted, { arrows, boxes, lifeLines }, timeIdx))
   u.select(`#${HTML.ids.returnArrowLine}`)
     .filter(d => d.wasHidden! && !d.isHidden)
     .attr('x1', d => getXForArrow(getFirstXForArrow(d), d, lifeLines))
@@ -791,7 +795,7 @@ function updateReturnArrows (
     .duration(DURATION)
     .ease(easeCubic)
     .style('opacity', '1')
-    .attr('marker-end', d => chooseArrowType(d, hoveredInfos, { arrows, boxes, lifeLines }, timeIdx))
+    .attr('marker-end', d => chooseArrowType(d, hovered, highlighted, { arrows, boxes, lifeLines }, timeIdx))
   u.select(`#${HTML.ids.returnTextLabel}`)
     .filter(d => !d.wasHidden! && !d.isHidden)
     .transition()
@@ -943,11 +947,14 @@ export function updateCrosses (
     })
 }
 
-export function chooseArrowType (arrow: Arrow, hoveredInfos: HoverInfo[], elems: Elements, timeIdx: number) {
-  if (isHighlightedArrow(hoveredInfos, arrow, elems.boxes)) {
-    return `${DEFINITIONS.urls.thinHighlightedArrow}`
-  } else if (isHighlightedRefArrow(hoveredInfos, arrow, elems.arrows, elems.boxes, timeIdx)) {
-    return `${DEFINITIONS.urls.thinHighlightedRefArrow}`
-  }
-  return `${DEFINITIONS.urls.thinArrow}`
+/**
+ * The arrowhead of an arrow: orange when the arrow itself is hovered, green when it is only highlighted
+ * (for example the return arrow of a hovered call, or an arrow inside a hovered box), otherwise black.
+ */
+export function chooseArrowType (arrow: Arrow, hovered: HoverInfo[], highlighted: HoverInfo[], elems: Elements, timeIdx: number) {
+  if (isHoveredArrow(hovered, arrow))
+    return DEFINITIONS.urls.thinHoveredArrow
+  if (isHighlightedArrow(highlighted, arrow) || isHighlightedRefArrow(highlighted, arrow, elems.boxes, timeIdx))
+    return DEFINITIONS.urls.thinHighlightedArrow
+  return DEFINITIONS.urls.thinArrow
 }

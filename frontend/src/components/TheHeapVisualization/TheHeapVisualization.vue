@@ -11,12 +11,12 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { onMounted, onUnmounted, ref, toRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { HeapVizChart } from './HeapVizChart'
 import HeapVisualizationSettings from './HeapVisualizationSettings.vue'
 import VizSetting from '../VizSetting.vue'
-import { DEFAULT_DATA_STRUCTURE_VISIBILITY_SETTINGS } from './DataStructureVisibility'
+import { useSettingsStore } from '@/store/SettingsStore'
 import { HeapAnnotationManager, type HeapQuestionAnswer, type HeapQuestionOption } from './HeapAnnotations'
 import { parsePetQuestionPayload } from '@/components/PetAnnotations'
 import { usePetStore } from '@/store/PetStore'
@@ -87,10 +87,12 @@ function installPetAnnotations (): void {
 
 watch(memoryPets, installPetAnnotations, { immediate: true, flush: 'post' })
 
-const showDataStructureDetails = ref(DEFAULT_DATA_STRUCTURE_VISIBILITY_SETTINGS.showDataStructureDetails)
-const showDataStructureStatics = ref(DEFAULT_DATA_STRUCTURE_VISIBILITY_SETTINGS.showDataStructureStatics)
-const showDataStructureFields = ref(DEFAULT_DATA_STRUCTURE_VISIBILITY_SETTINGS.showDataStructureFields)
-const showMemory = ref(false)
+// The settings panel changes the saved settings through these refs.
+const memorySettings = useSettingsStore().memory
+const showDataStructureDetails = toRef(memorySettings, 'showDataStructureDetails')
+const showDataStructureStatics = toRef(memorySettings, 'showDataStructureStatics')
+const showDataStructureFields = toRef(memorySettings, 'showDataStructureFields')
+const showMemory = toRef(memorySettings, 'showMemory')
 
 watch(
   [showDataStructureDetails, showDataStructureStatics, showDataStructureFields],

@@ -18,6 +18,12 @@
       @action="() => overlayStore.toggleReportState()" />
     <IconWithTooltip
       v-if="generalStore.debugger.connected"
+      pet-target="button Settings"
+      :tooltip="{ text: 'Settings', arrow: 'right', placement: 'below' }"
+      :icon="settings"
+      @action="() => overlayStore.toggleSettingsState()" />
+    <IconWithTooltip
+      v-if="generalStore.debugger.connected"
       pet-target="button Help"
       :tooltip="{ text: 'Help', arrow: 'right', placement: 'below' }"
       :icon="help"
@@ -29,6 +35,7 @@
 import IconWithTooltip from '@/components/TheToolbar/IconWithTooltip.vue'
 import help from '../../assets/icons/controls/help.svg'
 import bugreport from '../../assets/icons/controls/bug-report.png'
+import settings from '../../assets/icons/controls/settings.png'
 import package_ from '../../../package.json'
 import { useOverlayStore } from '@/store/OverlayStore'
 import { useGeneralStore } from '@/store/GeneralStore'

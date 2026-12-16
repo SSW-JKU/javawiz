@@ -201,7 +201,10 @@ function joinStatements (
 
   addArrow(g.filter(d => d.data.endOfStatementList), (d) => {
     const dock = toRelative(d.pos, dockingPosition(d, 'bottom'))
-    return [[d.box.centerX, dock[1] - EL.endOfStatementList.height], dock]
+    // The text is drawn padding / 2 below the top of the statement, so its descenders, as in `p` or `;`, reach down to
+    // padding / 2 below the measured text height. Start the arrow another padding / 2 lower, so it leaves a gap below
+    // the text like the arrow that leads into the statement, instead of starting inside a letter.
+    return [[d.box.centerX, dock[1] - EL.endOfStatementList.height + EL.padding], dock]
   })
 
   // Rendering for specific statement types

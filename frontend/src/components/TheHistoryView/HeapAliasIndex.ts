@@ -1,4 +1,5 @@
-import type { HeapItem, LoadedClass, StackFrame } from '../../dto/TraceState'
+import type { HeapById, LoadedClass, StackFrame } from '../../dto/TraceState'
+import { sourceClassName } from '../../helpers/Common.ts'
 
 /**
  * Maps each heap object ID to the variable, field, and array-element paths that
@@ -28,14 +29,14 @@ export interface HeapAliasIndexOptions {
  * rejected per path, and aliases at the maximum depth are included without
  * traversing their children.
  *
- * @param stackFrames - Stack frames whose local variables provide alias roots.
+ * @param stackFrames - Stack frames, `main` first, whose local variables provide alias roots.
  * @param heap - Heap items used to follow object-field and array-element references.
  * @param options - Maximum traversal depth or detailed lookup options.
  * @returns A map from heap object IDs to all discovered reference paths.
  */
 export function buildHeapAliasIndex (
   stackFrames: readonly StackFrame[],
-  heap: readonly HeapItem[],
+  heap: HeapById,
   options: number | HeapAliasIndexOptions = {}
 ): HeapAliasIndex {
   const maxDepth = typeof options === 'number'
@@ -44,7 +45,6 @@ export function buildHeapAliasIndex (
   const loadedClasses = typeof options === 'number'
     ? []
     : options.loadedClasses ?? []
-  const heapObjectById = new Map(heap.map(item => [item.id, item]))
   const aliasesByHeapObjectId = new Map<number, Set<string>>()
   const pending: PendingAlias[] = []
 
@@ -63,7 +63,8 @@ export function buildHeapAliasIndex (
     })
   }
 
-  for (const stackFrame of stackFrames) {
+  // From the current frame down to `main`, so the current method's names come first.
+  for (const stackFrame of [...stackFrames].reverse()) {
     for (const localVariable of stackFrame.localVariables) {
       if (localVariable.name !== 'this' && localVariable.value.kind === 'ReferenceVal') {
         enqueueRoot(localVariable.value.reference, localVariable.name)
@@ -71,16 +72,21 @@ export function buildHeapAliasIndex (
     }
   }
 
-  const thisReference = stackFrames[0]?.this
+  const thisReference = stackFrames.at(-1)?.this
   if (thisReference?.kind === 'ReferenceVal') {
     enqueueRoot(thisReference.reference, 'this')
   }
 
   for (const loadedClass of loadedClasses.filter(x => !x.isHeapTraversalStop)) {
+    // A nested class is named as in the source code (`HelloWorld.Counter`) before its JVM name
+    // (`HelloWorld$Counter`): both match filters, and the history shows the first of equally short aliases.
     const simpleClassName = loadedClass.class.split('.').at(-1) ?? loadedClass.class
-    const classNames = simpleClassName === loadedClass.class
-      ? [loadedClass.class]
-      : [loadedClass.class, simpleClassName]
+    const classNames = [...new Set([
+      sourceClassName(loadedClass.class),
+      loadedClass.class,
+      sourceClassName(simpleClassName),
+      simpleClassName
+    ])]
     for (const staticField of loadedClass.staticFields) {
       if (staticField.value.kind !== 'ReferenceVal') continue
       for (const className of classNames) {
@@ -99,7 +105,7 @@ export function buildHeapAliasIndex (
 
     if (alias.depth >= maxDepth) continue
 
-    const heapItem = heapObjectById.get(alias.heapObjectId)
+    const heapItem = heap.get(alias.heapObjectId)
     if (!heapItem) continue
 
     const referencedValues = heapItem.kind === 'HeapObject'

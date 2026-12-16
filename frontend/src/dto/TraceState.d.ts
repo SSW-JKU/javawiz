@@ -127,6 +127,13 @@ export type ProcessedHeapArray = HeapArray & IProcessedHeapItem
 export type ProcessedHeapString = HeapString & IProcessedHeapItem
 export type ProcessedHeapObject = HeapObject & IProcessedHeapItem
 export type ProcessedHeapItem = ProcessedHeapArray | ProcessedHeapString | ProcessedHeapObject
+/**
+ * The heap of a processed trace state, keyed by heap item id.
+ * Iteration order is the order of the backend's heap list (a Map keeps insertion order).
+ */
+export type ProcessedHeap = ReadonlyMap<number, ProcessedHeapItem>
+/** Heap items keyed by id; a `ProcessedHeap` is one, and `heapById` builds one from a backend heap list. */
+export type HeapById = ReadonlyMap<number, HeapItem>
 
 export interface StackFrame {
   readonly kind: 'StackFrame'
@@ -142,6 +149,12 @@ export interface StackFrame {
   readonly this?: ReferenceVal
   readonly internal: boolean
   displayText: string
+  /**
+   * The index of the trace state in which this frame first appeared on the stack. Set by `Trace` when the state
+   * arrives; the backend does not send it. Together with the frame's stack depth it identifies one method call,
+   * also after the call has returned: two calls of the same method at the same depth have different values.
+   */
+  entryStateIndex: number
 }
 
 export interface LoadedClass {
@@ -186,7 +199,7 @@ export interface TraceState {
   readonly kind: 'TraceState'
   readonly sourceFileUri: string,
   readonly line: number // currently active line
-  readonly stack: StackFrame[] // function stack; it depends on the StepRequest depth and class filters (defined in Main.kt) which methods appear here
+  readonly stack: StackFrame[] // function stack from `main` (index 0) to the current frame (last), so a frame's index is its stack depth; it depends on the StepRequest depth and class filters (defined in Main.kt) which methods appear here
   readonly heap: HeapItem[] // active references to Arrays, Strings and Objects
   readonly loadedClasses: LoadedClass[] // classes together with their static fields
   readonly output: string // stdout output produced since the last step
@@ -203,10 +216,10 @@ export interface ProcessedTraceState {
   readonly stateIndex: number, // the original index within the trace
   readonly localUri: string,
   readonly line: number,
-  readonly heapBeforeExecution: ProcessedHeapItem[],
+  readonly heapBeforeExecution: ProcessedHeap,
   readonly stackBeforeExecution: StackFrame[],
   readonly loadedClassesBeforeExecution: LoadedClass[],
-  readonly heapAfterExecution: ProcessedHeapItem[],
+  readonly heapAfterExecution: ProcessedHeap,
   readonly stackAfterExecution: StackFrame[],
   readonly loadedClassesAfterExecution: LoadedClass[],
 }

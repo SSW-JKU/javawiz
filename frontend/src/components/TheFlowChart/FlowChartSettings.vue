@@ -6,7 +6,7 @@
       </p>
       <input
         id="method-auto-inline"
-        v-model="internalAutoInline"
+        v-model="flowchart.autoInline"
         type="checkbox"
         name="method-auto-inline"
         style="margin: 4px;">
@@ -17,14 +17,13 @@
       </p>
       <input
         id="stmt-use-width-limit"
-        :checked="statementCap !== Number.MAX_VALUE"
+        v-model="flowchart.useWidthLimit"
         type="checkbox"
         name="stmt-use-width-limit"
-        style="margin: 4px;"
-        @change="changeStatementCap">
+        style="margin: 4px;">
       <label for="stmt-use-width-limit" class="no-break">Use width limit</label>
-      <div v-if="statementCap < Number.MAX_VALUE">
-        <input id="stmt-width-limit" v-model="statementCap" type="number">
+      <div v-if="flowchart.useWidthLimit">
+        <input id="stmt-width-limit" v-model="flowchart.widthLimit" type="number">
         <label for="stmt-width-limit" />
       </div>
 
@@ -34,7 +33,7 @@
       <p class="no-break">
         <input
           id="stmt-follow-active"
-          v-model="internalFollowActive"
+          v-model="flowchart.followActive"
           type="checkbox"
           name="stmt-follow-active"
           style="margin: 4px;">
@@ -46,7 +45,7 @@
       </p>
       <input
         id="show-values"
-        v-model="internalShowValues"
+        v-model="flowchart.showValues"
         type="checkbox"
         name="show-values"
         style="margin: 4px;">
@@ -57,7 +56,7 @@
       </p>
 
       <div style="display: inline; justify-content: space-evenly;">
-        <div class="if-statement-selection" :class="{active: !trueCaseLeft}" @click="trueCaseLeft = false">
+        <div class="if-statement-selection" :class="{active: !flowchart.trueCaseLeft}" @click="flowchart.trueCaseLeft = false">
           <div style="display: flex;">
             <div class="if-condition-left" />
             <div class="if-condition" />
@@ -72,7 +71,7 @@
             </div>
           </div>
         </div>
-        <div class="if-statement-selection" :class="{active: trueCaseLeft}" @click="trueCaseLeft = true">
+        <div class="if-statement-selection" :class="{active: flowchart.trueCaseLeft}" @click="flowchart.trueCaseLeft = true">
           <div style="display: flex;">
             <div class="if-condition-left" />
             <div class="if-condition" />
@@ -93,64 +92,18 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { ELEMENT } from './Element'
+import { watch } from 'vue'
+import { storeToRefs } from 'pinia'
+import { useSettingsStore } from '@/store/SettingsStore'
 
-const props = defineProps<{
-  autoInline: boolean
-  showValues: boolean
-  followActive: boolean
-}>()
 const emit = defineEmits<{
-  'update:autoInline': [value: boolean]
+  /** A setting changed; the Flowchart View draws itself again. */
   'update': []
-  'update:showValues': [value: boolean]
-  'update:followActive': [value: boolean]
 }>()
 
-const internalAutoInline = ref(props.autoInline)
-const trueCaseLeft = ref(ELEMENT.IfStatement.trueCaseLeft)
-const internalShowValues = ref(props.showValues)
-const internalFollowActive = ref(props.followActive)
-
-watch(trueCaseLeft, (cur) => {
-  ELEMENT.IfStatement.trueCaseLeft = cur
-  emit('update')
-})
-
-const statementCap = ref(ELEMENT.Statement.maxWidth)
-watch(statementCap, (cur) => {
-  ELEMENT.Statement.maxWidth = Math.max(cur, 10) // at least 10 pixels
-  emit('update')
-})
-
-watch(internalAutoInline, (cur) => {
-  emit('update:autoInline', cur)
-  emit('update')
-})
-
-watch(internalShowValues, (cur) => {
-  emit('update:showValues', cur)
-  emit('update')
-})
-
-watch(internalFollowActive, (cur) => {
-  emit('update:followActive', cur)
-  emit('update')
-})
-
-/**
- * switches between infinite width or width limitation
- */
-function changeStatementCap () {
-  if (statementCap.value > 1000) {
-    // now width width limit
-    statementCap.value = 150
-  } else {
-    // no width limit
-    statementCap.value = Number.MAX_VALUE
-  }
-}
+// The controls change the saved settings directly; the Flowchart View and its layout code read them from there.
+const { flowchart } = storeToRefs(useSettingsStore())
+watch(flowchart, () => emit('update'), { deep: true })
 </script>
 
 <style scoped>

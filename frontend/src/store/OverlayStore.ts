@@ -7,6 +7,7 @@ export const useOverlayStore = defineStore('overlay', {
       showAbout: false, // for toggling the about / developer overlay
       showReport: false, // for toggling the report overlay
       showHistoryDSLInfo: false,
+      showSettings: false, // for toggling the JavaWiz-wide settings overlay
     }
   },
   actions: {
@@ -42,6 +43,12 @@ export const useOverlayStore = defineStore('overlay', {
     },
     closeHistoryDSLInfo () {
       this.showHistoryDSLInfo = false
+    },
+    toggleSettingsState () {
+      this.showSettings = !this.showSettings
+    },
+    closeSettings () {
+      this.showSettings = false
     }
   }
 })

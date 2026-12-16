@@ -1,0 +1,113 @@
+// How the backend handles a COMPILE request: from the WebSocket message to the answer sent back to the frontend.
+// Render with: dot -Tsvg docs/diagrams/backend-compile-request.dot -o docs/diagrams/backend-compile-request.svg
+digraph backend_compile_request {
+    graph [bgcolor="#F7F9FC" color="#CBD5E1" fontcolor="#1F2937" fontname="Arial" fontsize=18
+        label="JavaWiz backend — handling a compile request (RequestHandling.kt handleCompileRequest)"
+        labelloc=t labeljust=l margin=0.18 nodesep=0.35 rankdir=TB ranksep=0.42
+        splines=spline compound=true newrank=true]
+    node [fontname="Arial" fontsize=10 margin="0.08,0.04" shape=box style="rounded,filled" fillcolor="#FFFFFF" color="#6B9DC8"]
+    edge [color="#64748B" fontcolor="#334155" fontname="Arial" fontsize=9 penwidth=1.15 arrowsize=0.68]
+
+    frontend [shape=box style="rounded,filled" fillcolor="#E2E8F0" color="#64748B" label=<<B>Frontend</B><BR/><FONT POINT-SIZE="9">browser, IntelliJ, or VS Code webview</FONT>>]
+
+    subgraph cluster_receive {
+        label="1  RECEIVE — communication/"
+        color="#9CC2E5" fontcolor="#1E4E79" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#EEF6FF"
+        onMessage [label=<<B>DebugWebSocketServer.onMessage</B><BR/><FONT POINT-SIZE="9">logs the message (first 1000 characters),<BR/>handles it on a new daemon thread</FONT>>]
+        parse [label=<<B>generateResponseFromString</B><BR/><FONT POINT-SIZE="9">Jackson: JSON → Request by its "task" field<BR/>COMPILE → Compile(classContents, vscExtensionActive,<BR/>class patterns, openEditorLocalUri)</FONT>>]
+        dispatch [label=<<B>processRequest</B><BR/><FONT POINT-SIZE="9">Compile → handleCompileRequest(request)</FONT>>]
+    }
+
+    subgraph cluster_prepare {
+        label="2  PREPARE SOURCES"
+        color="#8FBF8F" fontcolor="#245C24" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#EEF8EE"
+        shutdown [label=<<B>exitLatestDebugger()</B><BR/><FONT POINT-SIZE="9">stops the program of the previous compile</FONT>>]
+        setup [label=<<B>Request setup</B><BR/><FONT POINT-SIZE="9">class patterns (request or defaults) + jwdebug.$JavaWiz;<BR/>user files with tabs replaced by spaces;<BR/>add resources/additionalclasses: $JavaWiz.java,<BR/>and In, Out, Rand unless the user has them (not in VS Code)</FONT>>]
+    }
+
+    subgraph cluster_analyze {
+        label="3  PARSE AND ANALYZE — first javac task, in memory"
+        color="#C99A2E" fontcolor="#7A5A12" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#FFF8E6"
+        javacParse [label=<<B>JavacTask.parse() + analyze()</B><BR/><FONT POINT-SIZE="9">FakeJavaSourceFile per source; syntax trees and symbol table<BR/>(compile errors here do not stop the request)</FONT>>]
+        dupCheck [shape=diamond style=filled fillcolor="#FFFFFF" label=<<FONT POINT-SIZE="9">same class name<BR/>in two files?</FONT>>]
+        partition [label=<<B>Split files</B><BR/><FONT POINT-SIZE="9">internal (all classes match excludeFromStepping): kept unchanged<BR/>user files: scanned for @PET comments, then instrumented</FONT>>]
+    }
+
+    subgraph cluster_instrument {
+        label="4  INSTRUMENT — modifyAndComputeParseInfos(), once per user file"
+        color="#B39DDB" fontcolor="#4A2F80" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#F4F0FB"
+        instrument [label=<<B>Build ParseInfo</B><BR ALIGN="LEFT"/><FONT POINT-SIZE="9">1. type names, AST for the Flowchart View (generateAstFile)<BR ALIGN="LEFT"/>2. conditions, array accesses, stream operations, standard-input site<BR ALIGN="LEFT"/>3. applySourceInsertions(): calls to $JavaWiz inserted into the source text<BR ALIGN="LEFT"/>4. feature warnings, unsupported features, main class<BR ALIGN="LEFT"/>5. SourceFileInfo (type names, main class, method and initializer lines,<BR ALIGN="LEFT"/>    conditions, array accesses), stored in the AST as sourceInfo<BR ALIGN="LEFT"/>NullPointerException (incomplete symbol table) → file goes to skippedFiles<BR ALIGN="LEFT"/></FONT>>]
+        unsupported [shape=diamond style=filled fillcolor="#FFFFFF" label=<<FONT POINT-SIZE="9">unsupported<BR/>feature?</FONT>>]
+        fixup [label=<<B>callFixup.resolve()</B><BR/><FONT POINT-SIZE="9">links method calls in the ASTs to their declarations</FONT>>]
+        mainSel [label=<<B>Main class selection</B><BR/><FONT POINT-SIZE="9">openEditorLocalUri if it has a main method,<BR/>else the first file with one</FONT>>]
+        mainCheck [shape=diamond style=filled fillcolor="#FFFFFF" label=<<FONT POINT-SIZE="9">main class<BR/>found?</FONT>>]
+    }
+
+    subgraph cluster_compile {
+        label="5  COMPILE — OnTheFlyCompiler.compile(), second javac task"
+        color="#E39A9A" fontcolor="#8A2A2A" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#FDF0F0"
+        compileMod [label=<<B>javac -g on the instrumented sources</B><BR/><FONT POINT-SIZE="9">writes all sources into a temporary input folder,<BR/>.class files into the temporary output folder<BR/>JavaWiz-on-the-fly-compiler*;<BR/>compiles only the main file: javac finds the other files<BR/>through the source path, the input folder and every<BR/>folder enclosing the main file (e.g. app/src/main/java)</FONT>>]
+        modOk [shape=diamond style=filled fillcolor="#FFFFFF" label=<<FONT POINT-SIZE="9">success?</FONT>>]
+        compileOrig [label=<<B>javac on the original sources</B><BR/><FONT POINT-SIZE="9">in the same temporary folders, to find out who caused the error;<BR/>output names files without the temporary folder</FONT>>]
+        origOk [shape=diamond style=filled fillcolor="#FFFFFF" label=<<FONT POINT-SIZE="9">success?</FONT>>]
+    }
+
+    subgraph cluster_run {
+        label="6  START THE PROGRAM — debugger/"
+        color="#7FB8B0" fontcolor="#1F5F57" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#ECF8F6"
+        launch [label=<<B>Debugger(JDIVirtualMachine(...))</B><BR/><FONT POINT-SIZE="9">JDI launching connector starts a new JVM:<BR/>-cp output folder, UTF-8, main class; suspended.<BR/>Requests: main entry, class prepare, method exit,<BR/>exceptions, VM death. Stored as latestDebugger</FONT>>]
+        firstStep [label=<<B>step(StartStepTask())</B><BR/><FONT POINT-SIZE="9">runs to the first step and records the trace state</FONT>>]
+        warnings [label=<<B>generateWarnings(parseInfos)</B><BR/><FONT POINT-SIZE="9">feature warnings of all files, without duplicates</FONT>>]
+    }
+
+    // Exits: each refusal ends the handler with an early return; the response then goes through step 7 like the success.
+    node [shape=box style="rounded,filled" fontsize=9]
+    exitParse [fillcolor="#FFF0C2" color="#C99A2E" label=<<B>ErrorResponse</B><BR/>invalid JSON or unknown task>]
+    exitDup [fillcolor="#FBE3E3" color="#C25555" label=<<B>CompileFailResponse</B><BR/>"Class X is declared in more than one file"> ]
+    exitUnsupported [fillcolor="#FBE3E3" color="#C25555" label=<<B>CompileFailResponse</B><BR/>diagnostics of the unsupported features>]
+    exitMain [fillcolor="#FBE3E3" color="#C25555" label=<<B>CompileFailResponse</B><BR/>javac output of step 3,<BR/>else "Could not find main class">]
+    exitOrig [fillcolor="#FBE3E3" color="#C25555" label=<<B>CompileFailResponse</B><BR/>javac output of the original sources>]
+    exitBroken [fillcolor="#FFF0C2" color="#C99A2E" label=<<B>ErrorResponse</B><BR/>"Error while processing request:<BR/>Source code modification caused<BR/>an unexpected compile error">]
+    exitException [fillcolor="#FFF0C2" color="#C99A2E" label=<<B>ErrorResponse</B><BR/>"Error while processing request: ..."<BR/>any other exception in steps 2–6,<BR/>for example when the JVM cannot start;<BR/>caught in generateResponse>]
+    node [fontsize=10]
+
+    subgraph cluster_answer {
+        label="7  ANSWER — ExtensionMethods.kt"
+        color="#94A3B8" fontcolor="#334155" fontname="Arial Bold" fontsize=12 style="rounded,filled" fillcolor="#F1F5F9"
+        success [fillcolor="#E3F4E3" color="#4E9A4E" label=<<B>CompileSuccessResponse</B> <FONT POINT-SIZE="9">status SUCCESS</FONT><BR/><FONT POINT-SIZE="9">CompileSendData: compileOutput, asts (each with sourceInfo), firstStepResult,<BR/>compiledClasses, featureWarnings, skippedFiles, pets,<BR/>javaExecutable</FONT>>]
+        send [label=<<B>sendAndPrintResponse()</B><BR/><FONT POINT-SIZE="9">every response (SUCCESS, FAIL, ERROR): Jackson → JSON,<BR/>status logged, WebSocket.send(message)</FONT>>]
+        timing [shape=note fillcolor="#FFFFFF" color="#94A3B8" label=<<B>CompileTimingReport</B><BR/><FONT POINT-SIZE="9">printed to backend_stdout_*.log<BR/>in finally, for every outcome</FONT>>]
+    }
+
+    // Main path
+    frontend -> onMessage [label="WebSocket text message\n{\"task\":\"COMPILE\", ...}" color="#2F6FB0" fontcolor="#2F6FB0" penwidth=1.6]
+    onMessage -> parse -> dispatch
+    dispatch -> shutdown -> setup -> javacParse -> dupCheck
+    dupCheck -> partition [label="no"]
+    partition -> instrument -> unsupported
+    unsupported -> fixup [label="no"]
+    fixup -> mainSel -> mainCheck
+    mainCheck -> compileMod [label="yes"]
+    compileMod -> modOk
+    modOk -> launch [label="yes"]
+    launch -> firstStep -> warnings -> success -> send
+    timing -> send [style=invis]
+
+    // Exits
+    parse -> exitParse [label="fails" color="#C99A2E" fontcolor="#7A5A12"]
+    dupCheck -> exitDup [label="yes" color="#C25555" fontcolor="#C25555"]
+    unsupported -> exitUnsupported [label="yes" color="#C25555" fontcolor="#C25555"]
+    mainCheck -> exitMain [label="no" color="#C25555" fontcolor="#C25555"]
+    modOk -> compileOrig [label="no"]
+    compileOrig -> origOk
+    origOk -> exitOrig [label="no" color="#C25555" fontcolor="#C25555"]
+    origOk -> exitBroken [label="yes: throws" color="#C99A2E" fontcolor="#7A5A12"]
+    launch -> exitException [label="throws" color="#C99A2E" fontcolor="#7A5A12" style=dashed]
+    {rank=same; parse; exitParse}
+    {rank=same; dupCheck; exitDup}
+    {rank=same; unsupported; exitUnsupported}
+    {rank=same; mainCheck; exitMain}
+
+    // Answer
+    send:e -> frontend:e [headlabel="response JSON\n(FAIL and ERROR\nresponses too)" labeldistance=7 labelangle=-20 color="#2F6FB0" fontcolor="#2F6FB0" penwidth=1.6 constraint=false]
+}

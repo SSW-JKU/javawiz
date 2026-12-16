@@ -35,7 +35,6 @@ import { useHoverStore } from '@/store/HoverStore'
 import { useGeneralStore } from '@/store/GeneralStore'
 import { getModel } from '@/file-manager/FileManager'
 import { HoverSynchronizer } from '@/hover/HoverSynchronizer'
-import { HoverInfo } from '@/hover/types'
 
 const generalStore = useGeneralStore()
 
@@ -64,16 +63,18 @@ const hoverStore= useHoverStore()
 const hoveredLine = computed(() => hoverStore.hoveredLine)
 const hoveredLineUri = computed(() => hoverStore.hoveredLineUri ?? '')
 
-function onHover (hoverInfos: HoverInfo[]) {
+/**
+ * Shows the code line among the hovered elements of another view, for example a Tabular View row.
+ * The editor shows one hovered line, so a second hovered line is ignored.
+ */
+watch(() => HoverSynchronizer.hovered(), hovered => {
   hoverStore.hoveredLine = -1
-
-  for (const hInfo of hoverInfos) {
-    if (hInfo.kind === 'Line') {
-      hoverStore.hoveredLine = hInfo.lineNr
-      hoverStore.hoveredLineUri = hInfo.localUri
-    }
+  const line = hovered.find(info => info.kind === 'Line')
+  if (line?.kind === 'Line') {
+    hoverStore.hoveredLine = line.lineNr
+    hoverStore.hoveredLineUri = line.localUri
   }
-}
+})
 
 function getViewState () {
   if (editor) {
@@ -196,8 +197,6 @@ onMounted(() => {
   })
 
   resizeObserver.observe(splitpane)
-
-  HoverSynchronizer.onHover(onHover)
 })
 
 watch(() => generalStore.currentLine, () => {
@@ -230,7 +229,6 @@ onUnmounted(() => {
   editor?.dispose()
   editor = undefined
   decorations = []
-  HoverSynchronizer.removeOnHover(onHover)
 })
 </script>
 

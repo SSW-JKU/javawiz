@@ -85,7 +85,7 @@ const allMarbles = computed(() => streamVisualizationData.value?.marbles ?? [])
 const allLinks = computed(() => streamVisualizationData.value?.links ?? [])
 const operationLanes = computed(() => streamVisualizationData.value?.operationLanes ?? {})
 // The stream runs during the current debugger step, so the objects it shows exist only in the heap after that step.
-const heap = computed(() => generalStore.currentTraceData?.processedTraceState?.heapAfterExecution)
+const heap = computed(() => generalStore.currentTraceData?.processedTraceState.heapAfterExecution)
 const MARBLE_RADIUS = 15;
 /** Outline and cross of the circle that marks where a marble enters a lane. */
 const EVENT_MARKER_COLOR = colors.darkGray
@@ -541,9 +541,10 @@ function plainItemMarble (marble: MarbleDiagramMarble, item: MarbleDiagramItem):
   return { ...marble, type: item.type ?? 'Text', label: item.value ?? 'null', items: null, entries: null };
 }
 
-/** Find a processed heap item using a numeric reference or a serialized label. */
+/** Find a processed heap item using a numeric reference or a serialized label such as `"12"`. */
 function findHeapItem (id: string | number | undefined) {
-  return id === undefined ? undefined : heap.value?.find(item => item.id.toString() === String(id));
+  const key = String(id);
+  return /^\d+$/.test(key) ? heap.value?.get(Number(key)) : undefined;
 }
 
 /** Preserve the renderer's primitive text and shortened reference labels. */
@@ -599,7 +600,7 @@ function renderSmallTypeMarble (group: MarbleGroup, marble: MarbleDiagramMarble)
 
 function renderObjectMarble (group: MarbleGroup, marble: MarbleDiagramMarble) {
   const labelKey = typeof marble.label === 'string' ? marble.label.replace(/\..*$/, '') : marble.label;
-  const object = heap.value?.find(obj => obj.id.toString() === labelKey);
+  const object = findHeapItem(labelKey);
   const result = object?.kind === 'HeapObject' ? shownFields(object) : [];
 
   group.append('rect')

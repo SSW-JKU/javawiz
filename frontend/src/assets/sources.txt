@@ -48,3 +48,4 @@ info: <a href="https://www.flaticon.com/free-icons/info" title="info icons">Info
 question mark: <a href="https://www.flaticon.com/free-icons/question" title="question icons">Question icons created by Dave Gandy - Flaticon</a>
 
 light bulb: <a href="https://www.flaticon.com/free-icons/idea" title="idea icons">Idea icons created by Good Ware - Flaticon</a>
+settings (icons/controls/settings.png, Settings button in the top bar; recolored to white): https://www.flaticon.com/free-icon/settings_2099058 from Flaticon

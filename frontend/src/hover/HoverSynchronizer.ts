@@ -1,32 +1,36 @@
-import { HoverHandler, HoverInfo } from './types'
+import { shallowRef } from 'vue'
+import { HoverInfo } from './types'
 
+/**
+ * Holds the hovered elements, the elements directly under the mouse, for all views.
+ *
+ * The view under the mouse calls `hover` with every element at the mouse position. Every view reads the
+ * hovered elements reactively, usually through `useHighlights`, and derives its own highlights from them.
+ */
 export class HoverSynchronizer {
-  private static listeners: Set<HoverHandler> = new Set()
-  private static currentlyHovered: HoverInfo[] = []
+  // The arrays are always replaced, never changed in place, so `shallowRef` only needs to track the
+  // reference; tracking every element deeply would only cost time.
+  private static readonly current = shallowRef<readonly HoverInfo[]>([])
 
   /**
-   * Sends the hovered items to every listener at once. A mouse move inside the same cell sends
-   * the same list again, so an unchanged list is ignored instead of making every view update.
+   * Stores the hovered elements; an empty array means that nothing is hovered. A mouse move inside the same
+   * cell sends the same elements again, so an unchanged hover is ignored instead of making every view update.
+   *
+   * Example: `HoverSynchronizer.hover([createHoverLine(6, uri), createHoverLocal('A', 'main', 'n', 10, 0)])`.
    */
-  public static hover (infos: HoverInfo[]) {
-    // Hover lists hold a few small plain objects, so comparing their JSON is cheap and exact.
-    if (JSON.stringify(infos) === JSON.stringify(HoverSynchronizer.currentlyHovered))
+  public static hover (hovered: readonly HoverInfo[]) {
+    // Hover infos are small plain objects, so comparing their JSON is cheap and exact.
+    if (JSON.stringify(hovered) === JSON.stringify(HoverSynchronizer.current.value))
       return
-    HoverSynchronizer.currentlyHovered = [...infos]
-    for (const handler of HoverSynchronizer.listeners) {
-      handler(HoverSynchronizer.currentlyHovered)
-    }
+    HoverSynchronizer.current.value = [...hovered]
   }
 
-  public static onHover (handler: HoverHandler) {
-    HoverSynchronizer.listeners.add(handler)
-  }
-
-  public static removeOnHover (handler: HoverHandler) {
-    HoverSynchronizer.listeners.delete(handler)
+  /** The hovered elements, in the order the view under the mouse sent them. Reading it inside a `computed` or `watch` tracks changes. */
+  public static hovered (): readonly HoverInfo[] {
+    return HoverSynchronizer.current.value
   }
 
   public static clear () {
-    this.hover([])
+    HoverSynchronizer.hover([])
   }
 }

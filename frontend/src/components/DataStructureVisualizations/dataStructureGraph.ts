@@ -1,4 +1,4 @@
-import { HeapArrayElementVar, HeapItem, LoadedClass, PrimitiveVal, Recordable, ReferenceVal, StackFrame, Var } from '@/dto/TraceState'
+import { HeapArrayElementVar, HeapById, LoadedClass, PrimitiveVal, Recordable, ReferenceVal, StackFrame, Var } from '@/dto/TraceState'
 
 /**
  * One node of the data-structure graph that the Array View, the List View, and the Tree View draw from. The graph
@@ -82,7 +82,7 @@ interface DataStructureGraphBuildState {
  * Builds the data-structure graph that the Array View, the List View, and the Tree View draw from: the root variables
  * (static fields of the user's classes, then the locals of the stack) and everything they reach on the heap.
  * @param loadedClasses classes whose static fields become root variables
- * @param stackFrames stack whose local variables become root variables, current frame first
+ * @param stackFrames stack whose local variables become root variables, `main` first and the current frame last
  * @param heap heap items the variables can reference
  * @param onlyCurrentStackFrame `true` to take only the locals of the current stack frame
  * @returns the artificial root of the graph and every node below the root variables
@@ -91,7 +91,7 @@ interface DataStructureGraphBuildState {
 export function buildDataStructureGraph (
   loadedClasses: LoadedClass[],
   stackFrames: StackFrame[],
-  heap: HeapItem[],
+  heap: HeapById,
   onlyCurrentStackFrame?: boolean
 ): { rootDataStructureGraphNode: DataStructureGraphNode, heapContentDataStructureGraphNodes: DataStructureGraphNode[] } {
   const dataStructureGraphBuildState: DataStructureGraphBuildState = {
@@ -112,7 +112,7 @@ export function buildDataStructureGraph (
 function processStatics (
   dataStructureGraphBuildState: DataStructureGraphBuildState,
   loadedClasses: LoadedClass[],
-  heap: HeapItem[]
+  heap: HeapById
 ) {
   // Static fields of library and helper classes (JDK, In/Out) are not part of the user's
   // program, so the data-structure views skip them like the Tabular View and the Event History View do.
@@ -126,15 +126,15 @@ function processStatics (
 function processStack (
   dataStructureGraphBuildState: DataStructureGraphBuildState,
   stackFrames: StackFrame[],
-  heap: HeapItem[],
+  heap: HeapById,
   onlyCurrentStackFrame?: boolean
 ) {
-  for (let i = onlyCurrentStackFrame ? 0 : stackFrames.length - 1; i >= 0; i--) {
-    for (let j = 0; j < stackFrames[i].localVariables.length; j++) {
-      const variable: Var = stackFrames[i].localVariables[j]
-      const stackFrameNumber = stackFrames.length - 1 - i
+  // A frame's index in the stack is its depth, its stack frame number (main is 0).
+  for (let depth = onlyCurrentStackFrame ? stackFrames.length - 1 : 0; depth < stackFrames.length; depth++) {
+    for (let j = 0; j < stackFrames[depth].localVariables.length; j++) {
+      const variable: Var = stackFrames[depth].localVariables[j]
       // create nodes for stack-variables
-      processVar(dataStructureGraphBuildState, variable, heap, stackFrameNumber)
+      processVar(dataStructureGraphBuildState, variable, heap, depth)
     }
   }
 }
@@ -142,7 +142,7 @@ function processStack (
 function processVar (
   dataStructureGraphBuildState: DataStructureGraphBuildState,
   variable: Var,
-  heap: HeapItem[],
+  heap: HeapById,
   stackFrameNumber?: number
 ) {
   const variableDataStructureGraphNode: DataStructureGraphNode = {
@@ -165,7 +165,7 @@ function processVar (
       }
     } else {
       // if node was ned processed yet, get heap-object and add create node
-      const element = heap.find(hi => hi.id === id)
+      const element = heap.get(id)
       heapItemDataStructureGraphNode = {
         traceElement: element,
         parentDataStructureGraphNodes: [variableDataStructureGraphNode],
@@ -186,7 +186,7 @@ function processVar (
 
 function processHeap (
   dataStructureGraphBuildState: DataStructureGraphBuildState,
-  heap: HeapItem[]
+  heap: HeapById
 ) {
   while (dataStructureGraphBuildState.unvisitedDataStructureGraphNodes.length > 0) {
     const dataStructureGraphNode = dataStructureGraphBuildState.unvisitedDataStructureGraphNodes.shift()
@@ -199,7 +199,7 @@ function processHeap (
         children = dataStructureGraphNode.traceElement.elements
       } else if (dataStructureGraphNode.traceElement?.kind === 'HeapString') {
         const id = (dataStructureGraphNode.traceElement.charArr.value as ReferenceVal).reference
-        const array = heap.find(hi => hi.id === id)
+        const array = heap.get(id)
         if (array?.kind === 'HeapArray') {
           children = array.elements
         }
@@ -239,7 +239,7 @@ function processHeap (
           // check if element of child is a heap-object and add it to the id-map
           if (child.value.kind === 'ReferenceVal') {
             const id = child.value.reference
-            const heapItem = heap.find(hi => hi.id === id)
+            const heapItem = heap.get(id)
             if (heapItem) {
               childDataStructureGraphNode.traceElement = heapItem
             }

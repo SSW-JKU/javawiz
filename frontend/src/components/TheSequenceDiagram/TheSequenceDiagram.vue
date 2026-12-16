@@ -47,11 +47,9 @@ import { ViewZoom } from '@/helpers/zooming'
 import { useVisualizationStore } from '@/store/VisualizationStore'
 import { useGeneralStore } from '@/store/GeneralStore'
 import { Box, Elements, LifeLine } from './types'
-import { HoverInfo } from '@/hover/types'
-import { HoverSynchronizer } from '@/hover/HoverSynchronizer'
-import { ProcessedTraceState } from '@/dto/TraceState'
-import { HeapVizTraceState } from '@/components/TheHeapVisualization/Types/HeapVizTraceState'
-import { linkHeapItemsToLoadedClasses } from '@/debugger/processedTraceState'
+import { conventionHighlightRule } from '@/hover/conventionHighlightRule'
+import { useHighlights } from '@/hover/hoverState'
+import { highlightedElements, hoveredElements } from '@/hover/highlights'
 import { SequenceDiagramHistory } from './SequenceDiagramHistory'
 
 // Track handle replacement without deep-proxying imperative browser and D3 objects.
@@ -59,7 +57,6 @@ const svg = shallowRef(select('#sequence-diagram-svg'))
 const viewZoom = new ViewZoom('#sequence-diagram')
 const hiddenIntervals = ref<Box[]>([])
 const hiddenLifeLines = ref<LifeLine[]>([])
-const hoveredInfos = ref([] as HoverInfo[])
 
 const generalStore = useGeneralStore()
 const visualizationStore = useVisualizationStore()
@@ -114,38 +111,6 @@ watch(() => generalStore.debugger.fullTrace, () => {
   hiddenIntervals.value = []
   hiddenLifeLines.value = []
 })
-const currentHeapVizTraceState = computed(() => {
-  /*  we want to use processedTrace to access the already computed changed-flag for highlighting changed elements,
-   *  but it's only available after the first step, so the first state still has to come from the original trace
-   *  (because we want to display static fields, args etc. _before_ the first step)
-  */
-  if (generalStore.currentTraceData?.processedTraceState) {
-    return new HeapVizTraceState(generalStore.currentTraceData?.processedTraceState)
-  }
-  const first = generalStore.currentTraceData!.firstTraceState
-  const processedState: ProcessedTraceState = {
-    kind: 'ProcessedTraceState',
-    localUri: first.sourceFileUri,
-    line: first.line,
-    heapBeforeExecution: linkHeapItemsToLoadedClasses(first.heap, first.loadedClasses),
-    stackBeforeExecution: first.stack,
-    loadedClassesBeforeExecution: first.loadedClasses,
-    stateIndex: 0,
-    heapAfterExecution: linkHeapItemsToLoadedClasses(first.heap, first.loadedClasses),
-    stackAfterExecution: first.stack,
-    loadedClassesAfterExecution: first.loadedClasses
-  }
-
-  processedState.stackAfterExecution!.flatMap(frame => frame.localVariables).forEach(lv => {
-    lv.changed = true
-  })
-  processedState.loadedClassesAfterExecution!.flatMap(clazz => clazz.staticFields).forEach(sf => {
-    sf.changed = true
-  })
-
-  return new HeapVizTraceState(processedState)
-})
-
 function getPreviousTimeIndex (previousStateIndex: number) {
   let prevTimeIdx = 0
   for (const [timeIdx, mapStateIdx] of timeIdxStateIdxMap.value) {
@@ -156,12 +121,13 @@ function getPreviousTimeIndex (previousStateIndex: number) {
   return prevTimeIdx
 }
 
-function onHover (hoverInfos: HoverInfo[]) {
-  hoveredInfos.value = hoverInfos
-  redraw(hoveredInfos.value)
-}
+/** What this view colors because of the current hover; it follows the hovered elements and the trace state. */
+const highlights = useHighlights(conventionHighlightRule)
 
-function redraw (hoveredInfos: HoverInfo[] = []) {
+function redraw () {
+  // Hovered elements are orange, the other highlighted elements green.
+  const highlighted = highlightedElements(highlights.value)
+  const hovered = hoveredElements(highlights.value)
   const elems: Elements = { boxes: boxes.value, arrows: arrows.value, lifeLines: lifeLines.value }
 
   if (lifeLines.value.length === 1 && lifeLines.value[0].currState === 'expanded') {
@@ -337,9 +303,9 @@ function redraw (hoveredInfos: HoverInfo[] = []) {
   }
 
   // visualize everything
-  drawLifeLines(svg.value, elems, timeIdx.value, activeTimeIndices, { redraw }, hiddenLifeLines.value, hiddenIntervals.value, hoveredInfos, currentHeapVizTraceState.value)
-  drawArrows(svg.value, elems, activeTimeIndices, hiddenLifeLines.value, hoveredInfos, timeIdx.value, currentHeapVizTraceState.value)
-  drawBoxes(svg.value, elems, timeIdx.value, hiddenIntervals.value, hiddenLifeLines.value, activeTimeIndices, { redraw }, hoveredInfos, currentHeapVizTraceState.value)
+  drawLifeLines(svg.value, elems, timeIdx.value, activeTimeIndices, { redraw }, hiddenLifeLines.value, hiddenIntervals.value, highlighted, hovered)
+  drawArrows(svg.value, elems, activeTimeIndices, hiddenLifeLines.value, highlighted, hovered, timeIdx.value)
+  drawBoxes(svg.value, elems, timeIdx.value, hiddenIntervals.value, hiddenLifeLines.value, activeTimeIndices, { redraw }, highlighted, hovered)
 
   // get coordinates of change
   const coordinatesOfChange = getCoordinatesOfChange(elems, timeIdx.value, activeTimeIndices)
@@ -356,23 +322,22 @@ function deleteViz () {
 onMounted(() => {
   svg.value = select('#sequence-diagram-svg')
   viewZoom.attach(svg.value.node() as SVGSVGElement)
-  HoverSynchronizer.onHover(onHover)
   viewZoom.observeViewport(document.getElementById(HTML.ids.parentDiv)!, () => svgWidth.value)
   // delete old visualization
   deleteViz()
-  redraw(hoveredInfos.value)
+  redraw()
 })
 onUnmounted(() => {
   viewZoom.detach()
-  HoverSynchronizer.removeOnHover(onHover)
 })
 
 // TODO: local storage ?
-watch(stateIndex, () => redraw(hoveredInfos.value))
-watch(vmRunning, () => redraw(hoveredInfos.value))
-watch(lifeLines, () => redraw(hoveredInfos.value))
-watch(arrows, () => redraw(hoveredInfos.value))
-watch(boxes, () => redraw(hoveredInfos.value))
+watch(stateIndex, () => redraw())
+watch(vmRunning, () => redraw())
+watch(lifeLines, () => redraw())
+watch(arrows, () => redraw())
+watch(boxes, () => redraw())
+watch(highlights, () => redraw())
 </script>
 
 <style scoped>
@@ -403,28 +368,35 @@ watch(boxes, () => redraw(hoveredInfos.value))
 }
 
 :deep(.highlighted-box rect) {
-  fill: var(--jw-object-hover);
+  fill: var(--jw-highlight-background);
 }
 
 :deep(.highlighted-box circle) {
-  --highlighted-box-color: #c9b7a9;
-  fill: var(--highlighted-box-color);
-  stroke: var(--highlighted-box-color);
+  fill: var(--jw-highlight-edge);
+  stroke: var(--jw-highlight-edge);
 }
 
-:deep(.highlighted-arrow), :deep(.highlighted-arrow line) {
-  stroke: var(--jw-object-accent);
-  color: var(--jw-object-accent);
-}
-
-:deep(.highlighted-ref-arrow), :deep(.highlighted-ref-arrow line) {
-  stroke: var(--jw-reference-accent);
-  color: var(--jw-reference-accent);
-}
-
+:deep(.highlighted-arrow), :deep(.highlighted-arrow line),
+:deep(.highlighted-ref-arrow), :deep(.highlighted-ref-arrow line),
 :deep(.highlighted-lifeline), :deep(.highlighted-lifeline line) {
-  color: var(--jw-object-accent);
-  stroke: var(--jw-object-accent);
+  stroke: var(--jw-highlight-edge);
+  color: var(--jw-highlight-edge);
+}
+
+/* Hovered elements come last, so they stay orange when they are also highlighted for another reason. */
+:deep(.hovered-box rect) {
+  fill: var(--jw-hovered-background);
+}
+
+:deep(.hovered-box circle) {
+  fill: var(--jw-hovered-edge);
+  stroke: var(--jw-hovered-edge);
+}
+
+:deep(.hovered-arrow), :deep(.hovered-arrow line),
+:deep(.hovered-lifeline), :deep(.hovered-lifeline line) {
+  stroke: var(--jw-hovered-edge);
+  color: var(--jw-hovered-edge);
 }
 
 </style>

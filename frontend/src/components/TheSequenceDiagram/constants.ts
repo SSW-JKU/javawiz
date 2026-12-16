@@ -108,6 +108,11 @@ export const HTML = {
     label: 'text-label'
   },
   classes: {
+    hovered: {
+      arrow: 'hovered-arrow',
+      box: 'hovered-box',
+      lifeLine: 'hovered-lifeline'
+    },
     highlighted: {
       arrow: 'highlighted-arrow',
       box: 'highlighted-box',

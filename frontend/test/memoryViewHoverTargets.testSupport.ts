@@ -1,4 +1,6 @@
 import type { strict as StrictAssert } from 'node:assert'
+import { heapMap } from './heapMap'
+import { isDeepStrictEqual } from 'node:util'
 import { createPinia, setActivePinia } from 'pinia'
 import type {
   LoadedClass,
@@ -11,19 +13,19 @@ import type {
   StaticVar,
   Val
 } from '@/dto/TraceState'
-import type { HoverInfo } from '@/hover/types'
+import type { HighlightInfo, HighlightReason, HoverInfo } from '@/hover/types'
 import {
   createHoverArrayCell,
   createHoverClass,
   createHoverField,
   createHoverHeapObject,
   createHoverLocal,
-  createHoverMethod,
+  createHoverMethodCall,
   createHoverStatic,
   createHoverThisVar
 } from '@/hover/hoverinfo-builder'
 import { HeapVizTraceState } from '@/components/TheHeapVisualization/Types/HeapVizTraceState'
-import { collectHoverTargets, hoverInfosForTarget } from '@/components/TheHeapVisualization/hover'
+import { collectHoverTargets, hoverInfoForTarget } from '@/components/TheHeapVisualization/hover'
 import {
   edgeIdentifier,
   heapArrayElementIdentifier,
@@ -67,9 +69,11 @@ function local (clazz: string, method: string, name: string, type: string, value
   return { kind: 'Var', name, type, class: clazz, method: `${method}(...)`, changed: false, value }
 }
 
-function frame (clazz: string, method: string, localVariables: LocalVar[], thisReference?: number): StackFrame {
+/** A frame entered in the trace state `entryStateIndex`; together with its depth this identifies the call. */
+function frame (clazz: string, method: string, localVariables: LocalVar[], entryStateIndex: number, thisReference?: number): StackFrame {
   return {
     kind: 'StackFrame',
+    entryStateIndex,
     class: clazz,
     method,
     signature: '()V',
@@ -87,9 +91,9 @@ function frame (clazz: string, method: string, localVariables: LocalVar[], thisR
 /**
  * Two classes with static fields (the second one has `_` in its name), `main` (frame 0) and a call of
  * `Node.visit` (frame 1) with `this`, two linked nodes, a reference array and a String whose `value`
- * field is shown.
+ * field is shown. The stack lists `main` first, as frame 0.
  */
-function createState (): HeapVizTraceState {
+export function createProcessedState (): ProcessedTraceState {
   const stringClass: LoadedClass = { ...loadedClass('java.lang.String', []), isHeapTraversalStop: true, isJavaDataStructure: true }
   const classes = [
     loadedClass('A', [staticField('A', 'count', 'int', primitive('1')), staticField('A', 'head', 'Node', reference(10))]),
@@ -116,149 +120,187 @@ function createState (): HeapVizTraceState {
     local('Example', 'main', 'nodes', 'Node[]', reference(20)),
     local('Example', 'main', 'text', 'java.lang.String', reference(22)),
     local('Example', 'main', 'i', 'int', primitive('0'))
-  ])
+  ], 0)
+  // `visit` was entered in trace state 3.
   const visit = frame('Node', 'visit', [
     local('Node', 'visit', 'depth', 'int', primitive('1')),
     local('Node', 'visit', 'n', 'Node', reference(11))
-  ], 10)
-  // The backend lists the innermost frame first; HeapVizTraceState reverses it, so main is frame 0.
-  const stack = [visit, main]
-  const processed: ProcessedTraceState = {
+  ], 3, 10)
+  const stack = [main, visit]
+  return {
     kind: 'ProcessedTraceState',
     localUri: '',
     line: 1,
     stateIndex: 0,
-    heapBeforeExecution: heap,
+    heapBeforeExecution: heapMap(heap),
     stackBeforeExecution: stack,
     loadedClassesBeforeExecution: classes,
-    heapAfterExecution: heap,
+    heapAfterExecution: heapMap(heap),
     stackAfterExecution: stack,
     loadedClassesAfterExecution: classes
   }
-  return new HeapVizTraceState(processed)
 }
 
 /**
- * The hover infos the memory view sends when the mouse is over the element with id `cellIdentifier`,
- * computed the same way as the chart's mouse-move handler.
+ * The hover info the Memory View sends when the mouse is over the element with id `cellIdentifier`,
+ * computed the same way as the chart's mouse-move handler. Undefined when the element is not hoverable.
  */
-function hoverInfosForCell (state: HeapVizTraceState, cellIdentifier: string): HoverInfo[] {
+function hoverInfoForCell (state: HeapVizTraceState, cellIdentifier: string): HoverInfo | undefined {
   const target = collectHoverTargets(state).get(identifierFromSvgCellIdentifier(cellIdentifier))
-  return target ? hoverInfosForTarget(target, state) : []
+  return target ? hoverInfoForTarget(target) : undefined
 }
 
 const value = (record: string) => svgCellIdentifier(record, SVG_CELL_SUFFIXES.value)
 const header = (record: string) => svgCellIdentifier(record, SVG_CELL_SUFFIXES.header)
 
-interface HoverTargetExpectation {
+export interface HoverTargetExpectation {
   readonly description: string
   /** The element id under the mouse. */
   readonly cell: string
-  readonly hoverInfos: HoverInfo[]
+  /** The one element the Memory View sends for this cell: the element directly under the mouse. */
+  readonly hovered: HoverInfo | undefined
+  /**
+   * What the convention highlight rule derives from `hovered`, with reasons. The hovered element itself is not part of it.
+   */
+  readonly derived: HighlightInfo[]
 }
 
-/** The exact hover lists, in order. Ids are built with the shared helpers, so they follow the identifier format. */
-function expectations (): HoverTargetExpectation[] {
-  const nodeType = 'Node'
+/** A derived highlight. */
+function highlight (element: HoverInfo, reason: HighlightReason): HighlightInfo {
+  return { element, reason }
+}
+
+/** The hovered element and the derived highlights per element. Ids are built with the shared helpers, so they follow the identifier format. */
+export function hoverTargetExpectations (): HoverTargetExpectation[] {
   return [
     {
       description: 'primitive local in main',
       cell: value(stackLocalIdentifier(0, { name: 'i' })),
-      hoverInfos: [createHoverLocal('Example', 'main', 'i', -1, 0)]
+      hovered: createHoverLocal('Example', 'main', 'i', -1, 0),
+      derived: []
     },
     {
       description: 'reference local in main',
       cell: value(stackLocalIdentifier(0, { name: 'nodes' })),
-      hoverInfos: [createHoverHeapObject(20), createHoverLocal('Example', 'main', 'nodes', 20, 0)]
+      hovered: createHoverLocal('Example', 'main', 'nodes', 20, 0),
+      derived: [highlight(createHoverHeapObject(20), 'target')]
     },
     {
       description: 'primitive local in a called method',
       cell: value(stackLocalIdentifier(1, { name: 'depth' })),
-      hoverInfos: [createHoverLocal('Node', 'visit', 'depth', -1, 1)]
+      hovered: createHoverLocal('Node', 'visit', 'depth', -1, 1),
+      derived: []
     },
     {
       description: '`this` of a called method',
       cell: value(stackLocalIdentifier(1, { name: 'this' })),
-      hoverInfos: [createHoverThisVar(1, 'this', 10), createHoverHeapObject(10)]
+      hovered: createHoverThisVar(1, 'this', 10),
+      derived: [highlight(createHoverHeapObject(10), 'target')]
     },
     {
       description: 'primitive static of the first class',
       cell: value(staticFieldIdentifier({ class: 'A' }, { name: 'count' })),
-      hoverInfos: [createHoverStatic('A', 'count', -1)]
+      hovered: createHoverStatic('A', 'count', -1),
+      derived: []
     },
     {
       description: 'reference static of the first class',
       cell: value(staticFieldIdentifier({ class: 'A' }, { name: 'head' })),
-      hoverInfos: [createHoverHeapObject(10), createHoverStatic('A', 'head', 10)]
+      hovered: createHoverStatic('A', 'head', 10),
+      derived: [highlight(createHoverHeapObject(10), 'target')]
     },
     {
       description: 'static of a class whose name contains `_`',
       cell: value(staticFieldIdentifier({ class: 'My_Class' }, { name: 'total' })),
-      hoverInfos: [createHoverStatic('My_Class', 'total', -1)]
+      hovered: createHoverStatic('My_Class', 'total', -1),
+      derived: []
     },
     {
       description: 'reference field',
       cell: value(heapObjectFieldIdentifier({ id: 10 }, { name: 'next' })),
-      hoverInfos: [createHoverField(10, 'next', 11), createHoverHeapObject(11), createHoverClass(nodeType)]
+      hovered: createHoverField(10, 'next', 11),
+      derived: [highlight(createHoverHeapObject(11), 'target')]
     },
     {
       description: 'null field',
       cell: value(heapObjectFieldIdentifier({ id: 11 }, { name: 'next' })),
-      hoverInfos: [createHoverField(11, 'next', -1), createHoverClass(nodeType)]
+      hovered: createHoverField(11, 'next', -1),
+      derived: []
     },
     {
       description: 'reference array element',
       cell: value(heapArrayElementIdentifier({ arrayId: 20, index: 1 })),
-      hoverInfos: [createHoverArrayCell(20, 1), createHoverHeapObject(11)]
+      hovered: createHoverArrayCell(20, 1, 11),
+      derived: [highlight(createHoverHeapObject(11), 'target')]
     },
     {
-      description: 'object header with every reference to it',
+      description: 'object header with its fields and every reference to it',
       cell: header(heapItemIdentifier({ id: 11 })),
-      hoverInfos: [
-        createHoverHeapObject(11),
-        createHoverLocal('Node', 'visit', 'n', 11, 1),
-        createHoverField(10, 'next', 11),
-        createHoverArrayCell(20, 1),
-        createHoverClass(nodeType)
+      hovered: createHoverHeapObject(11),
+      derived: [
+        highlight(createHoverField(11, 'value', -1), 'member'),
+        highlight(createHoverField(11, 'next', -1), 'member'),
+        highlight(createHoverLocal('Node', 'visit', 'n', 11, 1), 'referrer'),
+        highlight(createHoverField(10, 'next', 11), 'referrer'),
+        highlight(createHoverArrayCell(20, 1, 11), 'referrer')
       ]
     },
     {
-      description: 'array header (no class)',
+      description: 'array header with its elements',
       cell: header(heapItemIdentifier({ id: 20 })),
-      hoverInfos: [createHoverHeapObject(20), createHoverLocal('Example', 'main', 'nodes', 20, 0)]
+      hovered: createHoverHeapObject(20),
+      derived: [
+        highlight(createHoverArrayCell(20, 0, 10), 'member'),
+        highlight(createHoverArrayCell(20, 1, 11), 'member'),
+        highlight(createHoverLocal('Example', 'main', 'nodes', 20, 0), 'referrer')
+      ]
     },
     {
       description: 'value field of a String: the String itself',
       cell: value(heapObjectFieldIdentifier({ id: 22 }, { name: 'value' })),
-      hoverInfos: [createHoverHeapObject(22), createHoverLocal('Example', 'main', 'text', 22, 0), createHoverClass('java.lang.String')]
+      hovered: createHoverHeapObject(22),
+      derived: [
+        highlight(createHoverField(22, 'value', -1), 'member'),
+        highlight(createHoverLocal('Example', 'main', 'text', 22, 0), 'referrer')
+      ]
     },
     {
-      description: 'method header',
+      description: 'method header: the call of that one frame (JW-822) with its `this` and locals',
       cell: methodHeaderIdentifier(1),
-      hoverInfos: [createHoverMethod('Node', 'visit')]
+      hovered: createHoverMethodCall('Node', 'visit', 1, 3),
+      derived: [
+        highlight(createHoverThisVar(1, 'this', 10), 'member'),
+        highlight(createHoverLocal('Node', 'visit', 'depth', -1, 1), 'member'),
+        highlight(createHoverLocal('Node', 'visit', 'n', 11, 1), 'member')
+      ]
     },
     {
       description: 'reference arrow (an edge, not a cell)',
       cell: edgeIdentifier(stackLocalIdentifier(1, { name: 'n' }), heapItemIdentifier({ id: 11 })),
-      hoverInfos: []
+      hovered: undefined,
+      derived: []
     }
   ]
 }
 
-/** Checks the exact hover list for every kind of element in the memory view. */
+/** Checks that the Memory View sends exactly the element under the mouse for every kind of element. */
 export function runHoverTargetAssertions (assert: typeof StrictAssert): void {
   setActivePinia(createPinia())
-  const state = createState()
+  const state = new HeapVizTraceState(createProcessedState())
 
+  const expectations = [
+    ...hoverTargetExpectations(),
+    { description: 'class name above its statics', cell: header('class_A'), hovered: createHoverClass('A') }
+  ]
   const failures: string[] = []
-  for (const expectation of expectations()) {
+  for (const expectation of expectations) {
     try {
-      const actual = hoverInfosForCell(state, expectation.cell)
-      if (JSON.stringify(actual) !== JSON.stringify(expectation.hoverInfos))
-        failures.push(`${expectation.description} (${expectation.cell}): got ${JSON.stringify(actual)}`)
+      const actual = hoverInfoForCell(state, expectation.cell)
+      if (!isDeepStrictEqual(actual, expectation.hovered))
+        failures.push(`${expectation.description} (${expectation.cell}): expected ${JSON.stringify(expectation.hovered)}, got ${JSON.stringify(actual)}`)
     } catch (error) {
       failures.push(`${expectation.description} (${expectation.cell}): threw ${error instanceof Error ? error.message : String(error)}`)
     }
   }
-  assert.deepEqual(failures, [], `hover lists that differ:\n${failures.join('\n')}`)
+  assert.deepEqual(failures, [], `hover infos that differ:\n${failures.join('\n')}`)
 }

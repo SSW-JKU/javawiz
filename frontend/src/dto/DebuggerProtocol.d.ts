@@ -56,7 +56,12 @@ export namespace DebuggerProtocol {
 
   export type StepRequest = StepIntoRequest | StepOverRequest | RunToLineRequest | StepOutRequest
 
-  export type Request = CompileRequest | InputRequest | StepRequest
+  /** Asks the backend for the logs of its current run, for bug reports. */
+  export type DiagnosticsRequest = {
+    readonly task: 'DIAGNOSTICS'
+  }
+
+  export type Request = CompileRequest | InputRequest | StepRequest | DiagnosticsRequest
 
   export type StepResult = {
     readonly traceStates: TraceState[],
@@ -71,6 +76,8 @@ export namespace DebuggerProtocol {
     readonly firstStepResult: StepResult,
     readonly compiledClasses: string[],
     readonly featureWarnings: string[],
+    /** Files left out of the program because they do not compile together with the others, for example a second declaration of a class. */
+    readonly skippedFiles: string[],
     readonly pets: PetAnnotation[],
     /** Absolute path of the java program that runs the backend and the user's program. */
     readonly javaExecutable: string
@@ -111,5 +118,17 @@ export namespace DebuggerProtocol {
     readonly status: 'SUCCESS'
   }
 
-  export type Response = ErrorResponse | CompileSuccessResponse | CompileFailResponse | StepResultResponse | InputResponse
+  export type DiagnosticsData = {
+    readonly stdoutLog: string
+    readonly stderrLog: string
+  }
+
+  export type DiagnosticsResponse = {
+    readonly request: DiagnosticsRequest,
+    readonly kind: 'DiagnosticsResponse',
+    readonly data: DiagnosticsData,
+    readonly status: 'SUCCESS'
+  }
+
+  export type Response = ErrorResponse | CompileSuccessResponse | CompileFailResponse | StepResultResponse | InputResponse | DiagnosticsResponse
 }

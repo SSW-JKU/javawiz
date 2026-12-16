@@ -1,4 +1,5 @@
 import type { strict as StrictAssert } from 'node:assert'
+import { heapMap } from './heapMap'
 import { runDot } from './graphviz.testSupport'
 import { createPinia, setActivePinia } from 'pinia'
 import type { LoadedClass, ProcessedHeapArray, ProcessedHeapObject, ProcessedHeapString, StackFrame, StaticVar, TraceState } from '@/dto/TraceState'
@@ -196,10 +197,10 @@ export async function runMemoryViewReconciliationAssertions (assert: typeof Stri
     localUri: '',
     line: 1,
     stateIndex: 0,
-    heapBeforeExecution: [stringModel, stringBackingArrayModel],
+    heapBeforeExecution: heapMap([stringModel, stringBackingArrayModel]),
     stackBeforeExecution: [],
     loadedClassesBeforeExecution: [],
-    heapAfterExecution: [stringModel, stringBackingArrayModel],
+    heapAfterExecution: heapMap([stringModel, stringBackingArrayModel]),
     stackAfterExecution: [],
     loadedClassesAfterExecution: []
   }

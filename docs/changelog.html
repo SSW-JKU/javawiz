@@ -5,6 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>JavaWiz Changelog</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
 
@@ -25,6 +26,133 @@
 
   <main class="container mx-auto px-4 py-12">
     <div class="max-w-4xl mx-auto bg-white rounded-xl shadow-lg p-8 space-y-8">
+        <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
+          <h2 class="text-2xl font-bold text-gray-900">Version 2.5.0</h2>
+          <p class="text-sm text-gray-500 mb-4">Released on 2026-12-16</p>
+          <ul class="list-disc pl-6 space-y-2 text-gray-700">
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-299" class="text-blue-600 hover:text-blue-500">JW-299</a>: A class declared a second time in the workspace is left out with a warning instead of making runs fail</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-335" class="text-blue-600 hover:text-blue-500">JW-335</a>: Remember JavaWiz-wide settings as well as view-specific settings across sessions</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-609" class="text-blue-600 hover:text-blue-500">JW-609</a>: Split DebugWebSocketServerTest into feature-focused integration test classes and run them in parallel</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-749" class="text-blue-600 hover:text-blue-500">JW-749</a>: Refuse to compile when two files declare the same class in the same package</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-752" class="text-blue-600 hover:text-blue-500">JW-752</a>: Flowchart View variable values highlight every change since the last shown step, also after Step over or Run to line</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-786" class="text-blue-600 hover:text-blue-500">JW-786</a>: Reject programs that read input through System.console() or FileDescriptor.in and suggest a Scanner</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-788" class="text-blue-600 hover:text-blue-500">JW-788</a>: The backend also stops when its IDE is killed while the backend is still starting</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-789" class="text-blue-600 hover:text-blue-500">JW-789</a>: README: show the JetBrains Marketplace badge in blue instead of black</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-790" class="text-blue-600 hover:text-blue-500">JW-790</a>: README: replace the &quot;Latest Build&quot; badge with one download badge per release file</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-791" class="text-blue-600 hover:text-blue-500">JW-791</a>: Add JavaWiz 2.4.3 release notes to website news</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-792" class="text-blue-600 hover:text-blue-500">JW-792</a>: Show a current Event History View screenshot on the website and in the README</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-799" class="text-blue-600 hover:text-blue-500">JW-799</a>: Send less data per step by recording Java data-structure classes only while the program uses them</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-807" class="text-blue-600 hover:text-blue-500">JW-807</a>: Memory View shows current field values right after a method or constructor returns</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-808" class="text-blue-600 hover:text-blue-500">JW-808</a>: Hover highlighting: One consistent convention in the Memory View and all other views</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-809" class="text-blue-600 hover:text-blue-500">JW-809</a>: Memory View no longer shows white &quot;x&quot; characters next to reference dots</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-810" class="text-blue-600 hover:text-blue-500">JW-810</a>: Planning, testing, and implementation skills leave screenshots, examples, and diagrams in the YouTrack issue so people can follow the work</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-811" class="text-blue-600 hover:text-blue-500">JW-811</a>: Hover protocol: send only the element under the mouse and let each view derive related highlights</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-812" class="text-blue-600 hover:text-blue-500">JW-812</a>: Memory View: Highlight what belongs to the hovered variable, heap item, method, or class</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-813" class="text-blue-600 hover:text-blue-500">JW-813</a>: Hover colors: orange for the element under the mouse, green for what it highlights</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-814" class="text-blue-600 hover:text-blue-500">JW-814</a>: Hover setting: highlight only the header or the full referenced object</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-815" class="text-blue-600 hover:text-blue-500">JW-815</a>: Hover setting: highlight only directly referenced or all reachable objects</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-816" class="text-blue-600 hover:text-blue-500">JW-816</a>: Tabular View, List View, Tree View, and Sequence Diagram View: Follow the Memory View&#x27;s hover convention</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-817" class="text-blue-600 hover:text-blue-500">JW-817</a>: Rename jw-plan-test-implement to jw-plan-test-implement-review and run each phase in its own sub-agent</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-818" class="text-blue-600 hover:text-blue-500">JW-818</a>: Hover setting: choose which hovered elements highlight the objects they point to</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-819" class="text-blue-600 hover:text-blue-500">JW-819</a>: Represent the processed heap as a map from object ID to heap item</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-820" class="text-blue-600 hover:text-blue-500">JW-820</a>: Run jw-plan-test-implement-review inline and add jw-agent-plan-test-implement-review for sub-agents</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-821" class="text-blue-600 hover:text-blue-500">JW-821</a>: Hover system: support several hovered elements and separate hovered from highlighted elements</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-822" class="text-blue-600 hover:text-blue-500">JW-822</a>: Hover infos: distinguish a method from a method call</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-824" class="text-blue-600 hover:text-blue-500">JW-824</a>: Hover colors in every view: orange for hovered elements, green for highlighted elements</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-825" class="text-blue-600 hover:text-blue-500">JW-825</a>: Hover protocol: treat a Sequence Diagram View box and its arrows as one method call</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-827" class="text-blue-600 hover:text-blue-500">JW-827</a>: Trace protocol: list stack frames from main (index 0) to the innermost call</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-828" class="text-blue-600 hover:text-blue-500">JW-828</a>: Sequence Diagram View: draw all activation boxes when the view is opened during a run</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-829" class="text-blue-600 hover:text-blue-500">JW-829</a>: AI browser screenshots: place the browser window at the upper left corner (0,0) of the main screen</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-830" class="text-blue-600 hover:text-blue-500">JW-830</a>: Hover colors: use the light orange for hovered headers too</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-831" class="text-blue-600 hover:text-blue-500">JW-831</a>: AI browser screenshots: open the browser window on a secondary screen next to the main screen when one is connected</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-832" class="text-blue-600 hover:text-blue-500">JW-832</a>: AI browser: do not take keyboard focus from the user&#x27;s applications</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-833" class="text-blue-600 hover:text-blue-500">JW-833</a>: JavaWiz-wide Settings overlay with a &quot;Hover Settings&quot; section</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-834" class="text-blue-600 hover:text-blue-500">JW-834</a>: jw-publish: watch the public GitHub checks after a release and open an issue for each failure</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-836" class="text-blue-600 hover:text-blue-500">JW-836</a>: List View keeps a linked list in one row when a variable points into the middle of it</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-837" class="text-blue-600 hover:text-blue-500">JW-837</a>: AI instructions: check each screenshot as a whole before the feature, and stop servers only by checked process IDs</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-838" class="text-blue-600 hover:text-blue-500">JW-838</a>: List View and Tree View no longer draw everything red after redrawing from an empty drawing, for example after correcting a field name</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-839" class="text-blue-600 hover:text-blue-500">JW-839</a>: jw-plan: show one decision page when asking the user to approve a plan</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-840" class="text-blue-600 hover:text-blue-500">JW-840</a>: Update neon-util dependency to 0.1.0</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-841" class="text-blue-600 hover:text-blue-500">JW-841</a>: Attach source code, a screenshot, and diagnostic logs to bug reports sent to Discord</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-844" class="text-blue-600 hover:text-blue-500">JW-844</a>: jw-plan: write small plans for simple issues</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-845" class="text-blue-600 hover:text-blue-500">JW-845</a>: jw-implement: keep docs/diagrams up to date and add workflow diagrams where a change needs one</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-846" class="text-blue-600 hover:text-blue-500">JW-846</a>: IntelliJ plugin: extract its files into ~/.javawiz instead of ~/javawiz-intellij</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-848" class="text-blue-600 hover:text-blue-500">JW-848</a>: Bring the stream architecture diagram up to date and remove its old renders from docs/img</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-849" class="text-blue-600 hover:text-blue-500">JW-849</a>: VS Code extension: the webview shows the new frontend right after an update</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-850" class="text-blue-600 hover:text-blue-500">JW-850</a>: jw-plan: always publish a plan page, a simple one when no decision is needed</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-852" class="text-blue-600 hover:text-blue-500">JW-852</a>: Flowchart View no longer draws an empty value box before any variable exists</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-854" class="text-blue-600 hover:text-blue-500">JW-854</a>: Event History View no longer lists a String&#x27;s internal array as &quot;Unknown[0] = 97&quot; with Show Array Init Steps on</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-855" class="text-blue-600 hover:text-blue-500">JW-855</a>: Views keep their zoom level while they move to the current step, also after quick Step overs</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-856" class="text-blue-600 hover:text-blue-500">JW-856</a>: Remember the List View and Tree View classes, and gray out Array View index rows without an array</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-858" class="text-blue-600 hover:text-blue-500">JW-858</a>: jw-review checks the repository rules and documentation, and takes over the repository diagram task from jw-implement</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-859" class="text-blue-600 hover:text-blue-500">JW-859</a>: Fix the frontend type check error in SettingsStore.readIndexLabels</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-860" class="text-blue-600 hover:text-blue-500">JW-860</a>: Views write nested classes as in the source code, HelloWorld.Node instead of HelloWorld$Node</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-864" class="text-blue-600 hover:text-blue-500">JW-864</a>: Array View draws an index label once when two index descriptions match the same array</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-866" class="text-blue-600 hover:text-blue-500">JW-866</a>: Array View draws index labels for a variable that points to a row of a two-dimensional array</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-867" class="text-blue-600 hover:text-blue-500">JW-867</a>: Flowchart View shows the first state&#x27;s values in red after Start, as after Step back</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-868" class="text-blue-600 hover:text-blue-500">JW-868</a>: Every view shows the first state the same way after Start and Step back, and the Tree View follows the first step</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-869" class="text-blue-600 hover:text-blue-500">JW-869</a>: Array View keeps drawing when an array variable declared before a two-dimensional array is one of its rows</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-870" class="text-blue-600 hover:text-blue-500">JW-870</a>: Memory View draws the type name of a new object in red instead of pale red</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-871" class="text-blue-600 hover:text-blue-500">JW-871</a>: New IntelliJ start page in the JavaWiz look with logo, version, and contact; links open in the system browser</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-873" class="text-blue-600 hover:text-blue-500">JW-873</a>: Add a diagram of how settings are saved and restored</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-874" class="text-blue-600 hover:text-blue-500">JW-874</a>: Add a diagram of the VS Code extension&#x27;s session process</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-875" class="text-blue-600 hover:text-blue-500">JW-875</a>: Diagram of how the IntelliJ plugin starts, runs, and ends a JavaWiz session</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-876" class="text-blue-600 hover:text-blue-500">JW-876</a>: Diagram of how the backend handles a compile request</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-877" class="text-blue-600 hover:text-blue-500">JW-877</a>: Add a diagram of how the Memory View builds its DOT string</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-878" class="text-blue-600 hover:text-blue-500">JW-878</a>: Opening JavaWiz at an address that is not an example now reports it and opens the default program</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-879" class="text-blue-600 hover:text-blue-500">JW-879</a>: The backend reads requests without changing a final field, so JDK 26 and newer no longer warn about it</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-880" class="text-blue-600 hover:text-blue-500">JW-880</a>: Sequence Diagram View: constructor arrows name the constructed class and no longer overlap the next call&#x27;s label</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-882" class="text-blue-600 hover:text-blue-500">JW-882</a>: The release changelog lists only issues resolved as Fixed</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-883" class="text-blue-600 hover:text-blue-500">JW-883</a>: Separate the backend tests into unit tests and integration tests</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-885" class="text-blue-600 hover:text-blue-500">JW-885</a>: Describe the test levels of the backend and frontend in the agent instructions</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-886" class="text-blue-600 hover:text-blue-500">JW-886</a>: Run jw-review only in a separate session, never in the session that tested or implemented the issue</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-891" class="text-blue-600 hover:text-blue-500">JW-891</a>: Event History View lists the value a constructor assigns instead of the field&#x27;s default value</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-892" class="text-blue-600 hover:text-blue-500">JW-892</a>: jw-plan-test-implement-review starts the review itself in a fresh agent</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-893" class="text-blue-600 hover:text-blue-500">JW-893</a>: AI agents work in the browser&#x27;s single tab, so screenshots no longer hang</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-894" class="text-blue-600 hover:text-blue-500">JW-894</a>: Plan simple issues faster: plain approval questions, text before screenshots, one plan commit, cheap side findings</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-895" class="text-blue-600 hover:text-blue-500">JW-895</a>: IntelliJ plugin: a JavaWiz start stops at the first part that fails instead of freezing the IDE for up to 30 seconds</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-896" class="text-blue-600 hover:text-blue-500">JW-896</a>: Agent rules name the exact YouTrack field names for queries, so agents no longer get unrelated issues from a wrong name such as &quot;Fix versions&quot;</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-897" class="text-blue-600 hover:text-blue-500">JW-897</a>: README: the VS Code Marketplace badge no longer asks for the removed Visual Studio Code logo</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-898" class="text-blue-600 hover:text-blue-500">JW-898</a>: Website feature overview names every view with its full name</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-899" class="text-blue-600 hover:text-blue-500">JW-899</a>: CODEX.md, .cursorrules, and .windsurfrules point to the agent rules in AGENTS.md instead of copying them</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-900" class="text-blue-600 hover:text-blue-500">JW-900</a>: JavaWiz starts with the default layout and editor text when the saved ones cannot be read</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-901" class="text-blue-600 hover:text-blue-500">JW-901</a>: VS Code shows the &quot;Could not find text document&quot; warning only once per session</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-902" class="text-blue-600 hover:text-blue-500">JW-902</a>: Remove the activation events for commands that the VS Code extension no longer has</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-903" class="text-blue-600 hover:text-blue-500">JW-903</a>: A compile error in another file is reported in that file, not as &quot;cannot find symbol&quot; in the main file</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-904" class="text-blue-600 hover:text-blue-500">JW-904</a>: Memory View draws arrows only from the shown elements and fields of collapsed arrays and objects</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-905" class="text-blue-600 hover:text-blue-500">JW-905</a>: Test Levels in the agent rules also cover the IntelliJ plugin and VS Code extension tests</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-906" class="text-blue-600 hover:text-blue-500">JW-906</a>: Each static field is shown only under the class that declares it, not again under its subclasses</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-907" class="text-blue-600 hover:text-blue-500">JW-907</a>: Offer &quot;Debug with JavaWiz&quot; in the Visual Studio Code Explorer context menu</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-908" class="text-blue-600 hover:text-blue-500">JW-908</a>: jw-review: write new repository rules into AGENTS.md only, not into CLAUDE.md</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-909" class="text-blue-600 hover:text-blue-500">JW-909</a>: Add a favicon to the javawiz.net website</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-910" class="text-blue-600 hover:text-blue-500">JW-910</a>: jw-plan-test-implement-review and jw-agent-plan-test-implement-review commit plan, tests, and implementation once</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-913" class="text-blue-600 hover:text-blue-500">JW-913</a>: Ignore the AI agents&#x27; git worktrees in .claude/worktrees/</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-914" class="text-blue-600 hover:text-blue-500">JW-914</a>: VS Code and IntelliJ: Programs with several files under src/main/java no longer fail with &quot;cannot find symbol&quot;</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-915" class="text-blue-600 hover:text-blue-500">JW-915</a>: Stop on field initializers and initializer blocks in constructors written in the source</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-916" class="text-blue-600 hover:text-blue-500">JW-916</a>: Run a resource watchdog when several AI agents work in parallel</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-917" class="text-blue-600 hover:text-blue-500">JW-917</a>: Add a setting &quot;Show Object Init Steps&quot; that lists the default values of a new object&#x27;s fields in the Event History View</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-918" class="text-blue-600 hover:text-blue-500">JW-918</a>: Check whether odd behavior was intended before filing it as a bug</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-919" class="text-blue-600 hover:text-blue-500">JW-919</a>: Flowchart View keeps the constructor box on field initializer steps and keeps updating in methods called from an initializer</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-921" class="text-blue-600 hover:text-blue-500">JW-921</a>: Explain the decisions in the Event History View filtering code with comments</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-922" class="text-blue-600 hover:text-blue-500">JW-922</a>: Find out why the Event History View hides calls on faked objects and skips values marked as changed that stayed the same</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-923" class="text-blue-600 hover:text-blue-500">JW-923</a>: Send the backend&#x27;s per-file source information to the frontend with the syntax tree</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-924" class="text-blue-600 hover:text-blue-500">JW-924</a>: Send every pushed commit to YouTrack through the generic VCS integration</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-935" class="text-blue-600 hover:text-blue-500">JW-935</a>: Show the implicit constructor of a subclass of a program class, with its superclass constructor inside</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-936" class="text-blue-600 hover:text-blue-500">JW-936</a>: Sequence Diagram View draws calls made inside a constructor, such as super(), instead of stopping there</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-937" class="text-blue-600 hover:text-blue-500">JW-937</a>: Flowchart View draws the super(); that Java adds only where it leads to a constructor of the program</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-938" class="text-blue-600 hover:text-blue-500">JW-938</a>: Show an implicit constructor only when its superclass chain reaches a constructor written in the source</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-939" class="text-blue-600 hover:text-blue-500">JW-939</a>: Keep the YouTrack &quot;Discord Notify&quot; workflow in the repository</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-942" class="text-blue-600 hover:text-blue-500">JW-942</a>: Event History View writes constructors run by super(...) and this(...) without &quot;new&quot;</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-944" class="text-blue-600 hover:text-blue-500">JW-944</a>: Announce new Claude artifacts of an issue in YouTrack and Discord</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-945" class="text-blue-600 hover:text-blue-500">JW-945</a>: The release build no longer fails because the backend integration tests and the library copy use the same build/libs folder</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-946" class="text-blue-600 hover:text-blue-500">JW-946</a>: Release scripts sign in to YouTrack with the API token instead of a username and password</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-947" class="text-blue-600 hover:text-blue-500">JW-947</a>: Remove the unused IntelliJ plugin signing settings</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-948" class="text-blue-600 hover:text-blue-500">JW-948</a>: Read the Discord release webhook and the GitHub token from .env instead of the code and an interactive login</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-949" class="text-blue-600 hover:text-blue-500">JW-949</a>: Add JavaWiz 2.5.0 release notes to website news</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-950" class="text-blue-600 hover:text-blue-500">JW-950</a>: Agent rules for writing website news articles and their titles</li>
+            <li><a href="https://javawiz.youtrack.cloud/issue/JW-951" class="text-blue-600 hover:text-blue-500">JW-951</a>: jw-publish checks the release&#x27;s issues, their titles, and the release build before publishing</li>
+          </ul>
+        </section>
         <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
           <h2 class="text-2xl font-bold text-gray-900">Version 2.4.3</h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2026-11-19</p>
@@ -187,8 +315,6 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-635" class="text-blue-600 hover:text-blue-500">JW-635</a>: Write publishing and website news instructions in plain language</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-636" class="text-blue-600 hover:text-blue-500">JW-636</a>: Install missing release prerequisites automatically</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-638" class="text-blue-600 hover:text-blue-500">JW-638</a>: JDK 27: Class com.sun.tools.javac.tree.JCTree$JCCompilationUnit does not have member field &#x27;com.sun.tools.javac.tree.EndPosTable endPositions&#x27;</li>
-            <li><a href="https://javawiz.youtrack.cloud/issue/JW-639" class="text-blue-600 hover:text-blue-500">JW-639</a>: Bug Report: Problems with combination &quot;IntelliJ Plugin + Java 27&quot;</li>
-            <li><a href="https://javawiz.youtrack.cloud/issue/JW-642" class="text-blue-600 hover:text-blue-500">JW-642</a>: Bug report: JavaWiz fails with missing javac endPositions field</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-643" class="text-blue-600 hover:text-blue-500">JW-643</a>: Add JavaWiz 2.3.1 release notes to website news</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-644" class="text-blue-600 hover:text-blue-500">JW-644</a>: Release JavaWiz 2.3.1</li>
           </ul>
@@ -295,11 +421,9 @@
           <h2 class="text-2xl font-bold text-gray-900">Version 2.1.3</h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2026-08-18</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
-            <li><a href="https://javawiz.youtrack.cloud/issue/JW-81" class="text-blue-600 hover:text-blue-500">JW-81</a>: Heapviz href error</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-94" class="text-blue-600 hover:text-blue-500">JW-94</a>: Visualize multiple list/tree/node classes in list and tree visualization</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-366" class="text-blue-600 hover:text-blue-500">JW-366</a>: List view (and potentially tree view) does not apply list and node class heuristic anymore.</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-379" class="text-blue-600 hover:text-blue-500">JW-379</a>: Fix all frontend linting errors revealed by corrected ESLint config</li>
-            <li><a href="https://javawiz.youtrack.cloud/issue/JW-492" class="text-blue-600 hover:text-blue-500">JW-492</a>: Support `static void main()`</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-511" class="text-blue-600 hover:text-blue-500">JW-511</a>: Synchronize README and JavaWiz descriptions with website changes</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-512" class="text-blue-600 hover:text-blue-500">JW-512</a>: Support compact source files and instance main methods</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-513" class="text-blue-600 hover:text-blue-500">JW-513</a>: Remove custom VS Code main-method scanner</li>
@@ -328,7 +452,6 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-407" class="text-blue-600 hover:text-blue-500">JW-407</a>: Standardize MCP server configuration across all AI coding tools</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-496" class="text-blue-600 hover:text-blue-500">JW-496</a>: Add an &quot;export image&quot; button to the vizualization settings bar</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-499" class="text-blue-600 hover:text-blue-500">JW-499</a>: Add a check on whether the minimum supported Java version is installed</li>
-            <li><a href="https://javawiz.youtrack.cloud/issue/JW-500" class="text-blue-600 hover:text-blue-500">JW-500</a>: Update website to reference the DEBT&#x27;26 PETs vision paper and ECCOP&#x27;26 ThreadViz Demo Paper</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-502" class="text-blue-600 hover:text-blue-500">JW-502</a>: Trace History View</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-505" class="text-blue-600 hover:text-blue-500">JW-505</a>: Publish the 2026 research papers on the website</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-506" class="text-blue-600 hover:text-blue-500">JW-506</a>: Synchronize website and About overlay contributor lists</li>
@@ -391,7 +514,6 @@
           <h2 class="text-2xl font-bold text-gray-900">Version 2.0.3</h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2026-06-24</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
-            <li><a href="https://javawiz.youtrack.cloud/issue/JW-433" class="text-blue-600 hover:text-blue-500">JW-433</a>: Release JavaWiz IntelliJ plugin automatically on publish.</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-461" class="text-blue-600 hover:text-blue-500">JW-461</a>: Automate IntelliJ plugin publishing during releases</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-462" class="text-blue-600 hover:text-blue-500">JW-462</a>: Update Stream visualization descriptions across website and extensions</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-463" class="text-blue-600 hover:text-blue-500">JW-463</a>: IntelliJ-Plugin: Get rid of Verifier API compatibility violations</li>
@@ -537,7 +659,6 @@
           <p class="text-sm text-gray-500 mb-4">Released on 2025-10-22</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-331" class="text-blue-600 hover:text-blue-500">JW-331</a>: Array visualization shows same index indicator multiple times</li>
-            <li><a href="https://javawiz.youtrack.cloud/issue/JW-333" class="text-blue-600 hover:text-blue-500">JW-333</a>: Frontend suffers from strong performance degradation, especially when performing multi-step operations</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-334" class="text-blue-600 hover:text-blue-500">JW-334</a>: Add time tracking for step processing to trace states</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-336" class="text-blue-600 hover:text-blue-500">JW-336</a>: ArrayViz creates multiple index descriptors for same accessor</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-340" class="text-blue-600 hover:text-blue-500">JW-340</a>: ArrayViz does not have &quot;aggregation animations&quot; anymore.</li>
@@ -722,7 +843,6 @@
           <h2 class="text-2xl font-bold text-gray-900">Version 1.5.3</h2>
           <p class="text-sm text-gray-500 mb-4">Released on 2024-04-14</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
-            <li><a href="https://javawiz.youtrack.cloud/issue/JW-9" class="text-blue-600 hover:text-blue-500">JW-9</a>: Automatic zoom does not work perfectly sometimes</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-13" class="text-blue-600 hover:text-blue-500">JW-13</a>: Discuss future of web version</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-24" class="text-blue-600 hover:text-blue-500">JW-24</a>: Discuss future of hiding configuration</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-173" class="text-blue-600 hover:text-blue-500">JW-173</a>: Multifile in web version</li>
@@ -774,7 +894,6 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-172" class="text-blue-600 hover:text-blue-500">JW-172</a>: Discussion: where to put hiding buttons</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-175" class="text-blue-600 hover:text-blue-500">JW-175</a>: On syntax error, javawiz shows javaparser error rather than compiler error</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-176" class="text-blue-600 hover:text-blue-500">JW-176</a>: Flowcharts: to hide or not to hide variable overlay</li>
-            <li><a href="https://javawiz.youtrack.cloud/issue/JW-177" class="text-blue-600 hover:text-blue-500">JW-177</a>: Print source file on compile/parse error</li>
           </ul>
         </section>
         <section class="border-t border-gray-200 pt-8 first:border-t-0 first:pt-0">
@@ -887,8 +1006,6 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-48" class="text-blue-600 hover:text-blue-500">JW-48</a>: processedTrace and deskTestLines should be updated incrementally instead of fully when new trace states are added</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-49" class="text-blue-600 hover:text-blue-500">JW-49</a>: Step buttons should be disabled while vm.currentlyTalking is true</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-52" class="text-blue-600 hover:text-blue-500">JW-52</a>: Make sure that RUN_TO_LINE feature does not only take class name into account but also package name</li>
-            <li><a href="https://javawiz.youtrack.cloud/issue/JW-53" class="text-blue-600 hover:text-blue-500">JW-53</a>: When performing &quot;Run in JavaWiz&quot;, WebView sometimes cannot be opened, especially after extension rebuilding and publishing.</li>
-            <li><a href="https://javawiz.youtrack.cloud/issue/JW-54" class="text-blue-600 hover:text-blue-500">JW-54</a>: Input and output should also work for STEP_OVER and RUN_TO_LINE</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-55" class="text-blue-600 hover:text-blue-500">JW-55</a>: In a for-loop, sometimes the $JavaWiz-internal call is visible on the stack, even though a class filter is set in the debugger</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-56" class="text-blue-600 hover:text-blue-500">JW-56</a>: Remove exception line number adjustment code if not needed anymore.</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-60" class="text-blue-600 hover:text-blue-500">JW-60</a>: Runtime exception in backend when starting workspace</li>
@@ -907,7 +1024,6 @@
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-75" class="text-blue-600 hover:text-blue-500">JW-75</a>: Strings too large in desktest</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-76" class="text-blue-600 hover:text-blue-500">JW-76</a>: NoSuchElementException on backend in recursive program</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-78" class="text-blue-600 hover:text-blue-500">JW-78</a>: More step features</li>
-            <li><a href="https://javawiz.youtrack.cloud/issue/JW-79" class="text-blue-600 hover:text-blue-500">JW-79</a>: Opening Array visualization crashes frontend</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-80" class="text-blue-600 hover:text-blue-500">JW-80</a>: Update extension&#x27;s README to include data structure visualizations</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-85" class="text-blue-600 hover:text-blue-500">JW-85</a>: Refactor DeskTest CSS</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-95" class="text-blue-600 hover:text-blue-500">JW-95</a>: RUN_TO_END prematurely kills VM if input is expected</li>
@@ -947,7 +1063,6 @@
           <p class="text-sm text-gray-500 mb-4">Released on 2022-12-01</p>
           <ul class="list-disc pl-6 space-y-2 text-gray-700">
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-2" class="text-blue-600 hover:text-blue-500">JW-2</a>: Condition followed by Blockkommentar seems to break JavaWiz</li>
-            <li><a href="https://javawiz.youtrack.cloud/issue/JW-3" class="text-blue-600 hover:text-blue-500">JW-3</a>: Mail Report: Broken Heap Vizualization</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-5" class="text-blue-600 hover:text-blue-500">JW-5</a>: Dynamic data structure visualization</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-6" class="text-blue-600 hover:text-blue-500">JW-6</a>: Do not show desk test by default</li>
             <li><a href="https://javawiz.youtrack.cloud/issue/JW-7" class="text-blue-600 hover:text-blue-500">JW-7</a>: Changes are not correctly detected in recursive calls</li>

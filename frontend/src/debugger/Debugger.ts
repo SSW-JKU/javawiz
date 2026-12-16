@@ -31,6 +31,8 @@ export class Debugger {
   // Source files of the compilation in progress; published to compiledSources only when it succeeds.
   private pendingSources: readonly DebuggerProtocol.ClassContent[] = []
   private compiledSources = reactive<DebuggerProtocol.ClassContent[]>([])
+  // Resolves the promise of requestDiagnostics() when the backend's answer arrives.
+  private pendingDiagnostics: ((data: DebuggerProtocol.DiagnosticsData) => void) | undefined
   private generalStore
   private heapVizMetaStore
 
@@ -181,6 +183,9 @@ export class Debugger {
         if (data.featureWarnings.length > 0) {
           this.showNotification({ kind: 'FeatureWarning', warnings: data.featureWarnings })
         }
+        if (data.skippedFiles.length > 0) {
+          this.showNotification({ kind: 'SkippedFiles', files: data.skippedFiles })
+        }
         this.generalStore.asts = data.asts
         this.generalStore.javaExecutable = data.javaExecutable
         this.compiledClasses.splice(0, this.compiledClasses.length, ...data.compiledClasses)
@@ -231,12 +236,40 @@ export class Debugger {
         break
       }
 
+      case 'DiagnosticsResponse': {
+        this.pendingDiagnostics?.(response.data)
+        break
+      }
+
       case 'ErrorResponse': {
         this.resetTrace()
         this.showNotification({ kind: 'RuntimeError', reason: response.error })
         break
       }
     }
+  }
+
+  /**
+   * Asks the backend for the logs of its current run, which the report popup attaches to bug reports.
+   * Leaves the debugger state and notifications unchanged. Fails when no backend is connected or
+   * when the answer takes longer than 5 seconds.
+   */
+  public requestDiagnostics (): Promise<DebuggerProtocol.DiagnosticsData> {
+    if (!this.connected) {
+      return Promise.reject(new Error('The JavaWiz backend is not connected.'))
+    }
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        this.pendingDiagnostics = undefined
+        reject(new Error('The JavaWiz backend did not send its logs within 5 seconds.'))
+      }, 5000)
+      this.pendingDiagnostics = data => {
+        clearTimeout(timeout)
+        this.pendingDiagnostics = undefined
+        resolve(data)
+      }
+      this.sendToDebugger({ task: 'DIAGNOSTICS' })
+    })
   }
 
   public getUndoStack (): number[] {
@@ -438,7 +471,7 @@ export class Debugger {
   }
 
   get latestTopStackFrame (): StackFrame | undefined {
-    return this.latestTraceState?.stack?.[0]
+    return this.latestTraceState?.stack?.at(-1)
   }
 
   get currentTraceData (): TraceData | undefined {

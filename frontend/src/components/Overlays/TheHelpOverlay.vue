@@ -32,7 +32,8 @@
     those entries and jump directly to matching program states.<br>
     <!-- TODO Add screenshot here -->
     To close a tool, press ❌.<br>
-    Some tools are customizable. Change their settings by pressing ⚙.
+    Some tools are customizable. Change their settings by pressing ⚙.<br>
+    Settings for all of JavaWiz, such as what hovering highlights, open with the Settings button in the top bar.
 
     <div class="divider" />
 

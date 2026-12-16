@@ -1,6 +1,6 @@
 {
   "name": "frontend",
-  "version": "2.4.3",
+  "version": "2.5.0",
   "private": true,
   "scripts": {
     "dev": "vite",
@@ -14,13 +14,13 @@
     "lint": "eslint --cache --cache-strategy content --cache-location build/eslint/.eslintcache",
     "test:class-selection": "node --experimental-strip-types --test test/classSelection.test.ts test/dataStructureTypeSelection.test.ts test/staticRootPointers.test.ts",
     "test:history": "node --experimental-strip-types --test test/HeapAliasIndex.test.ts test/historyFiltering.test.ts test/historyFormatting.test.ts test/historySourceSearch.test.ts",
-    "test:array-visualization": "node --experimental-strip-types --test test/arrayReactivity.test.ts test/arrayVisualizationStatics.test.ts test/indexLabelSettings.test.ts",
+    "test:array-visualization": "node --experimental-strip-types --test test/arrayReactivity.test.ts test/arrayVisualizationStatics.test.ts test/arrayIndexRows.test.ts",
     "test:url-parameters": "node --experimental-strip-types --test test/portParameter.test.ts",
     "test:tooltips": "node --experimental-strip-types --test test/iconWithTooltip.test.ts",
     "test:about-overlay": "node --experimental-strip-types --test test/aboutOverlayJava.test.ts",
-    "test:memory-view": "node --experimental-strip-types --test --test-concurrency=1 test/memoryViewAllocation.test.ts test/memoryViewReconciliation.test.ts test/memoryViewDotRendering.test.ts test/memoryViewReachability.test.ts test/memoryViewHoverCoverage.test.ts test/memoryViewHeapPlacement.test.ts test/memoryViewHoverTargets.test.ts test/traceIdentifiers.test.ts test/traceActionChanges.test.ts",
-    "test:hover": "node --experimental-strip-types --test test/hoverSynchronizer.test.ts",
-    "test:sequence-diagram": "node --experimental-strip-types --test test/sequenceDiagramHistoryReplay.test.ts",
+    "test:memory-view": "node --experimental-strip-types --test --test-concurrency=1 test/memoryViewAllocation.test.ts test/memoryViewReconciliation.test.ts test/memoryViewDotRendering.test.ts test/memoryViewReachability.test.ts test/memoryViewHoverCoverage.test.ts test/memoryViewHeapPlacement.test.ts test/memoryViewHoverTargets.test.ts test/memoryViewHoverRecoloring.test.ts test/traceIdentifiers.test.ts test/traceActionChanges.test.ts",
+    "test:hover": "node --experimental-strip-types --test test/hoverSynchronizer.test.ts test/hoverState.test.ts test/relatedHoverInfos.test.ts",
+    "test:sequence-diagram": "node --experimental-strip-types --test test/sequenceDiagramHistoryReplay.test.ts test/sequenceDiagramBoxFrames.test.ts test/sequenceDiagramHover.test.ts test/traceEntryStateIndex.test.ts",
     "test:node-strings": "node --experimental-strip-types --test test/nodeString.test.ts",
     "test:pet-annotations": "node --experimental-strip-types --test test/petCalloutPlacement.test.ts"
   },

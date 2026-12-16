@@ -1,9 +1,19 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildHeapAliasIndex } from '../src/components/TheHistoryView/HeapAliasIndex.ts'
+import { buildHeapAliasIndex as buildHeapAliasIndexFromMap } from '../src/components/TheHistoryView/HeapAliasIndex.ts'
 
-type StackFrames = Parameters<typeof buildHeapAliasIndex>[0]
-type Heap = Parameters<typeof buildHeapAliasIndex>[1]
+type StackFrames = Parameters<typeof buildHeapAliasIndexFromMap>[0]
+type HeapItem = Parameters<typeof buildHeapAliasIndexFromMap>[1] extends ReadonlyMap<number, infer Item> ? Item : never
+type Heap = readonly HeapItem[]
+
+/** The tests list heap items like the backend does; the index takes them keyed by id, like a processed trace state. */
+function buildHeapAliasIndex (
+  stackFrames: StackFrames,
+  heap: Heap,
+  options?: Parameters<typeof buildHeapAliasIndexFromMap>[2]
+) {
+  return buildHeapAliasIndexFromMap(stackFrames, new Map(heap.map(item => [item.id, item])), options)
+}
 
 const reference = (heapObjectId: number) => ({
   kind: 'ReferenceVal' as const,
@@ -168,6 +178,26 @@ test('indexes fully qualified and simple static-field aliases', () => {
   })
 
   assert.deepEqual(index.get(1), ['example.Holder.item', 'Holder.item'])
+})
+
+test('indexes static-field aliases of nested classes as in the source code first, then with the JVM name', () => {
+  const index = buildHeapAliasIndex([], [object(1, [field('next', 2)]), object(2)], {
+    loadedClasses: [{
+      kind: 'LoadedClass',
+      class: 'HelloWorld$Counter',
+      staticFields: [{
+        kind: 'Var',
+        name: 'head',
+        type: 'HelloWorld$Node',
+        value: reference(1),
+        changed: false,
+        class: 'HelloWorld$Counter'
+      }]
+    }]
+  })
+
+  assert.deepEqual(index.get(1), ['HelloWorld.Counter.head', 'HelloWorld$Counter.head'])
+  assert.deepEqual(index.get(2), ['HelloWorld.Counter.head.next', 'HelloWorld$Counter.head.next'])
 })
 
 test('stops cycles without generating repeated paths', () => {

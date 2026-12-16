@@ -17,7 +17,7 @@
           <tr
             v-for="(deskTestLine, lineIdx) in generalStore.currentTraceData?.deskTestLines"
             :key="lineIdx"
-            :class="{highlighted: deskTestLine.line === hoverStore.hoveredLine && deskTestLine.localUri === hoverStore.hoveredLineUri }"
+            :class="rowHoverClass(deskTestLine)"
             @mouseover="() => {
               hover(deskTestLine)
               hoverStore.changeLine({ lineNr: deskTestLine.line, localUri: deskTestLine.localUri })
@@ -59,7 +59,7 @@
               v-for="(method, methodIdx) in methods?.filter(m => m.vars.length > 0 || m.conditions.length > 0)"
               :key="methodIdx"
               class="sub-header-cell"
-              :class="{ 'highlighted-col': methodHighlighted(method) }"
+              :class="methodHoverClass(method)"
               :colspan="method.vars.length + method.conditions.length"
               @mouseenter="() => {
                 hover(method)
@@ -91,7 +91,7 @@
               <th
                 v-for="(variable, variableIdx) in method.vars"
                 :key="variableIdx"
-                :class="{ 'last-header-child': isLastChild(variableIdx, method.vars.length), 'highlighted-col': localHighlighted(variable) }"
+                :class="[{ 'last-header-child': isLastChild(variableIdx, method.vars.length) }, localHoverClass(variable)]"
                 @mouseenter="() => {
                   hover(variable)
                 }"
@@ -105,7 +105,7 @@
               <th
                 v-for="(condition, conditionIdx) in method.conditions"
                 :key="conditionIdx"
-                :class="{ 'last-header-child': isLastChild(conditionIdx, method.conditions.length), 'highlighted-col': conditionHighlighted(condition) }"
+                :class="[{ 'last-header-child': isLastChild(conditionIdx, method.conditions.length) }, conditionHoverClass(condition)]"
                 @mouseenter="() => {
                   hover(condition)
                 }"
@@ -121,15 +121,15 @@
             <th
               v-for="(staticVar, staticVarIdx) in statics"
               :key="staticVarIdx"
-              :class="{ 'last-header-child': isLastChild(staticVarIdx, statics.length), 'highlighted-col': staticHighlighted(staticVar) }"
+              :class="[{ 'last-header-child': isLastChild(staticVarIdx, statics.length) }, staticHoverClass(staticVar)]"
               @mouseenter="() => {
                 hover(staticVar)
               }"
               @mouseleave="() => {
                 clearHover()
               }">
-              <text :title="staticVar.class + '.' + staticVar.name">
-                {{ staticVar.class + '.' + staticVar.name }}
+              <text :title="sourceClassName(staticVar.class) + '.' + staticVar.name">
+                {{ sourceClassName(staticVar.class) + '.' + staticVar.name }}
               </text>
             </th>
           </tr>
@@ -139,7 +139,7 @@
             v-for="(deskTestLine, lineIdx) in generalStore.currentTraceData?.deskTestLines"
             :key="lineIdx"
             class="value-row"
-            :class="{highlighted: deskTestLine.line === hoverStore.hoveredLine && deskTestLine.localUri === hoverStore.hoveredLineUri }"
+            :class="rowHoverClass(deskTestLine)"
             @mouseover="() => {
               hover(deskTestLine)
               hoverStore.changeLine({ lineNr: deskTestLine.line, localUri: deskTestLine.localUri })
@@ -153,7 +153,7 @@
                 v-for="(variable, varIdx) in method.vars"
                 :key="varIdx"
                 class="value-cell"
-                :class="{ 'last-header-child': isLastChild(varIdx, method.vars.length), 'highlighted-col': localHighlighted(variable) }">
+                :class="[{ 'last-header-child': isLastChild(varIdx, method.vars.length) }, localHoverClass(variable)]">
                 <DeskTestValue
                   v-if="deskTestLine.currentVars.has(deskTestVarKey(variable))"
                   :variable="variable"
@@ -163,7 +163,7 @@
                 v-for="(condition, condIdx) in method.conditions"
                 :key="condIdx"
                 class="value-cell truncated"
-                :class="{ 'last-header-child': isLastChild(condIdx, method.conditions.length), 'highlighted-col': conditionHighlighted(condition) }">
+                :class="[{ 'last-header-child': isLastChild(condIdx, method.conditions.length) }, conditionHoverClass(condition)]">
                 <div v-if="deskTestLine.currentConditions.get(JSON.stringify(condition))">
                   {{ deskTestLine.currentConditions.get(JSON.stringify(condition))?.primitive }}
                 </div>
@@ -173,7 +173,7 @@
               v-for="(variable, varIdx) in statics"
               :key="varIdx"
               class="value-cell truncated"
-              :class="{ 'last-header-child': isLastChild(varIdx, statics.length), 'highlighted-col': staticHighlighted(variable) }">
+              :class="[{ 'last-header-child': isLastChild(varIdx, statics.length) }, staticHoverClass(variable)]">
               <DeskTestValue
                 v-if="deskTestLine.currentStatics.has(deskTestStaticKey(variable))"
                 :variable="variable"
@@ -191,22 +191,26 @@
 </template>
 
 <script setup lang = 'ts'>
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
-import { DeskTestCondition, DeskTestMethod, DeskTestStatic, DeskTestVar, HoverTarget } from '@/components/TheDeskTest/types'
+import { computed, nextTick, onMounted } from 'vue'
+import { DeskTestCondition, DeskTestLine, DeskTestMethod, DeskTestStatic, DeskTestVar, HoverTarget } from '@/components/TheDeskTest/types'
 import DeskTestValue from './DeskTestValue.vue'
+import { sourceClassName } from '@/helpers/Common'
 import { deskTestStaticKey, deskTestVarKey } from './line'
 import VizSetting from '@/components/VizSetting.vue'
 import { useVisualizationStore } from '@/store/VisualizationStore'
 import { useHoverStore } from '@/store/HoverStore'
 import { useGeneralStore } from '@/store/GeneralStore'
 import { HoverSynchronizer } from '@/hover/HoverSynchronizer'
-import { HoverInfo } from '@/hover/types'
+import type { HighlightInfo, HoverInfo } from '@/hover/types'
+import { conventionHighlightRule } from '@/hover/conventionHighlightRule'
+import { type HighlightRule, useHighlights } from '@/hover/hoverState'
+import { isHighlighted, isHovered } from '@/hover/highlights'
+import { sameMethodCall } from '@/hover/hoverinfo-builder'
 import { NAVIGATION_CONTENT_INSET } from '@/helpers/constants'
 
 const generalStore= useGeneralStore()
 const hoverStore = useHoverStore()
 const visualizationStore = useVisualizationStore()
-const highlightedInfo = ref<HoverInfo[]>([])
 const methods = computed(() => generalStore.currentTraceData?.deskTestLines.at(-1)?.methods ?? [])
 const totalNrOfLocals = computed(() => methods.value.flatMap(m => m.vars).length + methods.value.flatMap(m => m.conditions).length)
 const statics = computed(() => generalStore.currentTraceData?.deskTestLines.at(-1)?.statics ?? [])
@@ -231,11 +235,23 @@ watch(deskTestLines, () => { // TODO: remove?
 })
   */
 
-function onHover (hoverInfos: HoverInfo[]) {
-  highlightedInfo.value = hoverInfos
-}
+/**
+ * The Tabular View's highlight rule: the convention, plus the variable or condition that each hovered row changed.
+ * Other views only highlight a hovered row's code line.
+ */
+const deskTestHighlightRule: HighlightRule = (hovered, state) => [
+  ...conventionHighlightRule(hovered, state),
+  ...hovered.flatMap((info): HighlightInfo[] => {
+    if (info.kind !== 'Line' || info.stateIndex === undefined)
+      return []
+    const changed = generalStore.currentTraceData?.deskTestLines.find(line => line.stateIndex === info.stateIndex)?.changedHoverInfo
+    return changed ? [{ element: changed, reason: 'changedInRow' }] : []
+  })
+]
+const highlights = useHighlights(deskTestHighlightRule)
+
 function hover (element: HoverTarget) {
-  HoverSynchronizer.hover(element.hoverInfos)
+  HoverSynchronizer.hover([element.hoverInfo])
 }
 function toggleOverflow (selector: string, reveal: boolean) {
   const element = document.querySelector(selector) as HTMLElement
@@ -255,33 +271,47 @@ function isLastChild (idx: number, len: number): string {
 function editorText (line: number, uri: string): string {
   return editorTextsAsArray.value[uri][line - 1].replace(/\t/g, '  ')
 }
-function methodHighlighted (method: DeskTestMethod): boolean {
-  for (const hoverInfo of highlightedInfo.value) {
-    if (hoverInfo.kind === 'Method' && hoverInfo.class === method.class && hoverInfo.method === method.displayText) return true
-  }
-  return false
+/**
+ * Both sides of the table use the trace state to identify the row under the mouse.
+ * A line may appear in several rows, so match its source location for related rows.
+ */
+function rowHoverClass (row: DeskTestLine): string | undefined {
+  if (isHovered(highlights.value, info => info.kind === 'Line' && info.stateIndex === row.stateIndex && info.localUri === row.localUri))
+    return 'hovered'
+  if (row.line === hoverStore.hoveredLine && row.localUri === hoverStore.hoveredLineUri)
+    return 'highlighted'
 }
-function localHighlighted (local: DeskTestVar): boolean {
-  for (const hoverInfo of highlightedInfo.value) {
-    if (hoverInfo.kind === 'Local' && hoverInfo.name === local.name && hoverInfo.class === local.class && hoverInfo.method === local.method) return true
-  }
-  return false
+
+/** The column's hover class: hovered if a hovered element matches it, otherwise highlighted if any highlight does. */
+function columnHoverClass (matches: (info: HoverInfo) => boolean): string | undefined {
+  if (isHovered(highlights.value, matches))
+    return 'hovered-col'
+  if (isHighlighted(highlights.value, matches))
+    return 'highlighted-col'
 }
-function staticHighlighted (staticVar: DeskTestStatic) {
-  for (const hoverInfo of highlightedInfo.value) {
-    if (hoverInfo.kind === 'Static' && hoverInfo.class === staticVar.class && hoverInfo.name === staticVar.name) return true
-  }
-  return false
+
+/** Matches a method header: the call of exactly its stack frame. */
+function methodHoverClass (method: DeskTestMethod): string | undefined {
+  const header = method.hoverInfo
+  return columnHoverClass(info => info.kind === 'MethodCall' && header.kind === 'MethodCall' && sameMethodCall(info, header))
 }
-function conditionHighlighted (condition: DeskTestCondition): boolean {
-  for (const hoverInfo of highlightedInfo.value) {
-    if (hoverInfo.kind === 'Condition' && hoverInfo.class === condition.class && hoverInfo.expression === condition.expression) return true
-  }
-  return false
+
+/** Matches a local variable column. */
+function localHoverClass (local: DeskTestVar): string | undefined {
+  return columnHoverClass(info => info.kind === 'Local' && info.name === local.name && info.class === local.class && info.method === local.method)
+}
+
+/** Matches a static variable column. */
+function staticHoverClass (variable: DeskTestStatic): string | undefined {
+  return columnHoverClass(info => info.kind === 'Static' && info.class === variable.class && info.name === variable.name)
+}
+
+/** Matches a condition column. */
+function conditionHoverClass (condition: DeskTestCondition): string | undefined {
+  return columnHoverClass(info => info.kind === 'Condition' && info.class === condition.class && info.expression === condition.expression)
 }
 function clearHover () {
   HoverSynchronizer.clear()
-  highlightedInfo.value = []
 }
 
 onMounted(() => {
@@ -291,11 +321,6 @@ onMounted(() => {
       div.scrollTop = div.scrollHeight
     }
   })
-
-  HoverSynchronizer.onHover(onHover)
-})
-onUnmounted(() => {
-  HoverSynchronizer.removeOnHover(onHover)
 })
 </script>
 
@@ -471,13 +496,16 @@ onUnmounted(() => {
   padding-left: 3px;
 }
 
-/* Line highlighting */
-.highlighted td:not(.overlay-cell) {
-  background-color: var(--jw-object-hover);
+/* The row under the mouse takes precedence over related columns. */
+.highlighted td:not(.overlay-cell), .highlighted-col {
+  background-color: var(--jw-highlight-background);
 }
 
-.highlighted-col {
-  background-color: var(--jw-object-hover);
+.hovered td:not(.overlay-cell), th.hovered-col, td.hovered-col:not(.overlay-cell) {
+  background-color: var(--jw-hovered-background);
+}
+
+.highlighted-col, .hovered-col {
   width: 100%;
 }
 

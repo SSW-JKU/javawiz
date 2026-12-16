@@ -1,12 +1,5 @@
 import { SVG } from '../constants'
 
-export const LOCAL_STORAGE = {
-  leftName: 'TREE_leftName',
-  rightName: 'TREE_rightName',
-  valueName: 'TREE_valueName',
-  parentName: 'TREE_parentName'
-}
-
 export const HTML = {
   ids: {
     parentDiv: 'tree-div',
@@ -44,6 +37,11 @@ export const HTML = {
     pointers: {
       name: 'pointer-name',
       text: 'pointer-text'
+    },
+    hovered: {
+      field: 'hovered',
+      pointer: 'hovered-pointer',
+      ref: 'hovered-ref'
     },
     highlighted: {
       field: 'highlighted',

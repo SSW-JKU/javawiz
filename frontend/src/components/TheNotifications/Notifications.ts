@@ -89,6 +89,9 @@ export class Notifications {
       case 'FeatureWarning':
         this.addNotification('warning', 0, `The following features and packages are only partially supported: ${notification.warnings.join(', ')}.`, NotificationGroups.debug)
         break
+      case 'SkippedFiles':
+        this.addNotification('warning', 0, `JavaWiz left out these files because they do not compile together with the other files, for example because another file declares a class with the same name: ${notification.files.join(', ')}`, NotificationGroups.debug)
+        break
       case 'VisualizationExported':
         this.addNotification('success', 5, `Visualization downloaded as ${notification.fileName}. Check your browser's download location.`, filesGroup)
         break

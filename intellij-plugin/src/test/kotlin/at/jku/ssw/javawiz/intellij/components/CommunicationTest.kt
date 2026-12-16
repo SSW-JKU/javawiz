@@ -1,11 +1,14 @@
 package at.jku.ssw.javawiz.intellij.components
 
 import at.jku.ssw.javawiz.intellij.general.ConsoleHistoryItem
+import at.jku.ssw.javawiz.intellij.general.DiagnosticsResponseData
 import at.jku.ssw.javawiz.intellij.general.FileContent
 import at.jku.ssw.javawiz.intellij.general.FrontendMessage
 import at.jku.ssw.javawiz.intellij.general.Globals
 import at.jku.ssw.javawiz.intellij.general.ResponseData
 import at.jku.ssw.javawiz.intellij.service.project.JavaWizProjectService
+import at.jku.ssw.javawiz.intellij.service.project.LogSource
+import at.jku.ssw.javawiz.intellij.service.project.LoggerProjectService
 import at.jku.ssw.javawiz.intellij.toolwindows.TerminalToolWindowFactory
 import com.intellij.ide.scratch.ScratchRootType
 import com.intellij.lang.java.JavaLanguage
@@ -34,6 +37,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.io.File
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.TimeUnit
@@ -154,6 +158,36 @@ internal class CommunicationTest :
     assertEquals("SUCCESS", process("""{"kind":"highlightLine","line":1,"uri":"Missing.java"}""").result)
 
     assertTrue(highlightedLines(file).all { it.isEmpty() })
+  }
+
+  @Test
+  fun testLogWritesTheLineImmediatelyToTheSharedDiagnosticsFolder() {
+    val logger = fixture.project.service<LoggerProjectService>()
+    val probe = "probe ${System.nanoTime()}"
+
+    logger.log(LogSource.PLUGIN, probe)
+
+    // The test JVM's home folder is build/test-home (see build.gradle.kts), so this never touches real logs.
+    val expectedFolder = File(System.getProperty("user.home"), ".javawiz")
+    assertEquals(expectedFolder.canonicalFile, logger.logFile.parentFile.canonicalFile)
+    assertTrue(logger.logFile.name.matches(Regex("""intellij-plugin_\d{8}\.log""")), logger.logFile.name)
+    val line = logger.logFile.readLines().single { probe in it }
+    assertTrue(line.contains("[PLUGIN]") && line.contains("[${fixture.project.name}]"), line)
+  }
+
+  @Test
+  fun testGetDiagnosticsReturnsVersionsAndTheSessionLog() {
+    val probe = "probe ${System.nanoTime()}"
+    fixture.project.service<LoggerProjectService>().log(LogSource.PLUGIN, probe)
+
+    val response = Json.decodeFromString<DiagnosticsResponseData>(rawProcess("""{"kind":"getDiagnostics"}"""))
+
+    assertEquals("SUCCESS", response.result)
+    assertEquals("intellij-plugin", response.data.integration)
+    assertEquals(Globals.Props.PLUGIN_VERSION, response.data.extensionVersion)
+    assertTrue(response.data.ide.isNotBlank() && response.data.ideVersion.isNotBlank(), response.data.toString())
+    assertTrue(response.data.log.startsWith("===== ") && "session start" in response.data.log.lineSequence().first(), response.data.log)
+    assertTrue(probe in response.data.log, response.data.log)
   }
 
   @Test

@@ -22,10 +22,12 @@ data class CompileSendData(
     val firstStepResult: StepResult,
     val compiledClasses: List<String>,
     val featureWarnings: List<String>,
+    /** Files that were left out of the program because they do not compile together with the others, for example `B4/Helper.java`. */
+    val skippedFiles: List<String>,
     val pets: List<PetAnnotation>,
     val javaExecutable: String = JAVA_EXECUTABLE
 ) {
-    constructor(compileResult: CompileResult, firstStepResult: StepResult, compiledClasses: List<String>, asts: List<AbstractSyntaxTree>, featureWarnings: List<String>, pets: List<PetAnnotation>) :
+    constructor(compileResult: CompileResult, firstStepResult: StepResult, compiledClasses: List<String>, asts: List<AbstractSyntaxTree>, featureWarnings: List<String>, skippedFiles: List<String>, pets: List<PetAnnotation>) :
             this(
         compileResult.success,
         compileResult.compileOutput,
@@ -33,6 +35,7 @@ data class CompileSendData(
         firstStepResult,
         compiledClasses,
         featureWarnings,
+        skippedFiles,
         pets
     )
 }

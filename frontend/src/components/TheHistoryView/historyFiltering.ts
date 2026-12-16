@@ -1,8 +1,9 @@
-import type { HeapItem, ProcessedTraceState, StackFrame, Val } from '../../dto/TraceState'
+import type { HeapItem, ProcessedTraceState, StackFrame } from '../../dto/TraceState'
 import type { AbstractSyntaxTree } from '../../dto/AbstractSyntaxTree'
 import type { DebuggerProtocol } from '../../dto/DebuggerProtocol'
 import { buildHeapAliasIndex, type HeapAliasIndex } from './HeapAliasIndex.ts'
-import type { HistoryFormatter } from './historyFormatting.ts'
+import { getConstructedObjectId, type HistoryFormatter } from './historyFormatting.ts'
+import { shortTypeName, sourceClassName } from '../../helpers/Common.ts'
 
 export interface AssignmentDslFilter {
   kind: 'assignment'
@@ -37,6 +38,17 @@ export type DslFilter = AssignmentDslFilter | CallDslFilter | SourceDslFilter | 
  */
 export type SourceLineLookup = (localUri: string, line: number) => string | undefined
 
+export interface SourceLocation {
+  localUri: string
+  line: number
+}
+
+/**
+ * Returns where a static field is declared, by the JVM name of its class and the field name, or `undefined`
+ * when the syntax tree does not know the field.
+ */
+export type StaticFieldDeclarationLookup = (className: string, fieldName: string) => SourceLocation | undefined
+
 export interface HistoryLookup {
   clear: () => void
   getArrayElementTargets: (
@@ -69,6 +81,8 @@ export interface FilteredHistoryEntry {
   match: HistoryEntryMatch
   isCall: boolean
   extraIndent: number
+  /** The source location the entry belongs to, when it is not the location of its trace state. */
+  location?: SourceLocation
 }
 
 export type HistoryEntryMatch =
@@ -96,7 +110,11 @@ export interface HistoryDatasetOptions {
   trace: readonly ProcessedTraceState[]
   showFieldAssignments: boolean
   showArrayInitialization: boolean
+  /** Lists the default field values of an object that a constructor call creates, indented like array init steps. */
+  showObjectInitialization: boolean
   isShownMethod: (className: string, methodSignature: string) => boolean
+  /** The declaration of a static field (see {@link createStaticFieldDeclarationLookup}). */
+  getStaticFieldDeclaration: StaticFieldDeclarationLookup
   formatter: HistoryFormatter
   lookup: HistoryLookup
 }
@@ -176,6 +194,7 @@ export function parseDslFilter (rawQuery: string): DslFilter | null {
     return text ? { kind: 'source', text, isActive: true } : { kind: 'inactive', isActive: false }
   }
 
+  // `call name` matches method names only. Extra text, such as `call sort(a)`, makes it a source search instead.
   const callMatch = query.match(CALL_FILTER_PATTERN)
   if (callMatch) {
     return {
@@ -185,6 +204,7 @@ export function parseDslFilter (rawQuery: string): DslFilter | null {
     }
   }
 
+  // `target = value` finds writes. The target is normalized so that `a [ 0 ]` and `a[0]` find the same entries.
   const assignmentMatch = query.match(ASSIGNMENT_FILTER_PATTERN)
   if (assignmentMatch) {
     return {
@@ -195,6 +215,7 @@ export function parseDslFilter (rawQuery: string): DslFilter | null {
     }
   }
 
+  // Everything else searches the source, so a user can find a line without knowing the filter syntax.
   return {
     kind: 'source',
     text: query,
@@ -211,7 +232,24 @@ export function parseDslFilter (rawQuery: string): DslFilter | null {
  */
 export function createSourceLineLookup (sources: readonly DebuggerProtocol.ClassContent[]): SourceLineLookup {
   const linesByUri = new Map(sources.map(source => [source.localUri, source.content.split(LINE_TERMINATOR_PATTERN)]))
+  // A state without a source position has a line below 1; it has no source text to search.
   return (localUri, line) => line >= 1 ? linesByUri.get(localUri)?.[line - 1] : undefined
+}
+
+/**
+ * Creates a lookup for the declarations of static fields.
+ *
+ * @param asts - Syntax trees of the compiled sources.
+ * @returns Lookup by the JVM class name, such as `HelloWorld$Node`, and the field name.
+ */
+export function createStaticFieldDeclarationLookup (asts: readonly AbstractSyntaxTree[]): StaticFieldDeclarationLookup {
+  const classes = new Map(asts.flatMap(ast => ast.file.classes.map(sourceClass =>
+    [sourceClass.name, { localUri: ast.localFileUri, lines: sourceClass.staticFieldLines }] as const)))
+  return (className, fieldName) => {
+    const sourceClass = classes.get(className)
+    const line = sourceClass?.lines[fieldName]
+    return sourceClass && line !== undefined ? { localUri: sourceClass.localUri, line } : undefined
+  }
 }
 
 /**
@@ -240,6 +278,7 @@ export function addSourceLineMatches (
   return trace.flatMap((state, traceIndex) => {
     const existing = stateByTraceIndex.get(traceIndex)
     const sourceLine = getSourceLine(state.localUri, state.line)
+    // A hidden method stays hidden during a search too; otherwise its lines would reappear as source rows.
     if (sourceLine === undefined || !sourceLine.includes(text) ||
       !isTopStackFrameShown(state.stackAfterExecution, isShownMethod)) {
       return existing ? [existing] : []
@@ -271,6 +310,7 @@ export function matchesAssignmentDslFilter (
   if (!filter || filter.kind !== 'assignment') return false
 
   const nameArray = Array.isArray(names) ? names : [names]
+  // The value `*` accepts any value, so `x = *` finds every write to `x`.
   return createAssignmentNameMatcher(filter.target)(nameArray) &&
     (filter.targetValue === '*' || value === filter.targetValue)
 }
@@ -285,6 +325,7 @@ export function matchesAssignmentDslFilter (
 function createAssignmentNameMatcher (
   target: string
 ): (names: readonly string[]) => boolean {
+  // Without the wildcard `[*]`, the target is compared as plain text, which is faster than a regular expression.
   if (!target.includes('[*]')) {
     return names => names.includes(target)
   }
@@ -310,24 +351,26 @@ export function matchesCallDslFilter (
 }
 
 /**
- * Produces the accepted exact-type spellings for a runtime class.
+ * Produces the accepted exact-type spellings for a runtime class. A nested class is accepted both with
+ * its JVM name and as the source code writes it, so `HelloWorld$Node` and `HelloWorld.Node` both match.
  *
  * @param typeName - Fully qualified or simple runtime class name.
- * @returns The fully qualified name followed by its simple name, without duplicates.
+ * @returns The fully qualified name, its simple name, and their source-code spellings, without duplicates.
  */
 function getClassNames (typeName: string): string[] {
   const simpleName = typeName.split('.').at(-1) ?? typeName
-  return simpleName === typeName ? [typeName] : [typeName, simpleName]
+  return [...new Set([typeName, simpleName, sourceClassName(typeName), sourceClassName(simpleName)])]
 }
 
 /**
- * Selects the simple display name of a runtime class.
+ * Selects the display name of a runtime class: without its package, and nested classes as in the
+ * source code, for example `HelloWorld.Node` for `HelloWorld$Node`.
  *
  * @param typeName - Fully qualified or simple runtime class name.
  * @returns The simple class name.
  */
 export function getDisplayClassName (typeName: string): string {
-  return getClassNames(typeName).at(-1) ?? typeName
+  return shortTypeName(typeName)
 }
 
 /**
@@ -364,13 +407,15 @@ export function buildShownMethodFilters (
   for (const ast of asts) {
     for (const sourceClass of ast.file.classes) {
       for (const method of sourceClass.methods) {
+        // Constructors get no filter: `isShownMethod` treats methods without a filter as shown, so they are always listed.
         if (method.name === '<init>') continue
 
         const key = shownMethodFilterKey(sourceClass.name, method.signature)
         shownMethodFiltersByKey.set(key, {
           key,
+          // A method that is new after a recompilation starts as shown, so nothing disappears unexpectedly.
           shown: shownMethodByKey.get(key) ?? true,
-          label: key
+          label: shownMethodFilterKey(sourceClassName(sourceClass.name), method.signature)
         })
       }
     }
@@ -389,6 +434,24 @@ export function buildShownMethodFilters (
  */
 export function shownMethodFilterKey (className: string, methodSignature: string): string {
   return `${className}.${methodSignature}`
+}
+
+/**
+ * The indentation level of an Event History View entry: the depth of the frame it belongs to, with `main` at 0.
+ *
+ * @param state - Processed trace state the entry belongs to.
+ * @param entry - The entry to indent.
+ * @returns How many levels the entry is indented.
+ */
+export function historyEntryIndentLevel (state: ProcessedTraceState, entry: FilteredHistoryEntry): number {
+  const before = state.stackBeforeExecution.length
+  const after = state.stackAfterExecution.length
+  // A call opens the frame after the step and is indented like the line that makes it, in its caller's frame. Any
+  // other entry is what the step's line did, in the frame that ran it: the frame after the step, or the frame before
+  // it when the step also returns. The last field initializer of an implicit constructor, for example, has no
+  // closing `}` step, so the step that sets the field returns too (JW-938).
+  const depth = entry.isCall ? after - 2 : Math.max(before, after) - 1
+  return Math.max(0, depth + entry.extraIndent)
 }
 
 /**
@@ -420,9 +483,12 @@ function buildEntriesForState (
 ): FilteredHistoryEntry[] {
   const methodCall = isMethodCall(options.trace, traceIndex)
   const topFrameShown = isTopStackFrameShown(state.stackAfterExecution, options.isShownMethod)
+  // Hiding a method hides everything that happens while it runs, also the fields and statics it writes,
+  // so a user can hide a helper method and see only its effect in the caller.
   if (!topFrameShown) return []
 
   return [
+    ...(traceIndex === 0 ? buildInitialStaticFieldEntries(options, state) : []),
     ...buildCallEntries(options, state, traceIndex, methodCall),
     ...buildLocalEntries(options, state, traceIndex, methodCall),
     ...buildStaticFieldEntries(options, state, traceIndex),
@@ -445,14 +511,15 @@ function buildCallEntries (
   traceIndex: number,
   methodCall: boolean
 ): FilteredHistoryEntry[] {
-  if (!methodCall || isFakedCall(state)) return []
+  if (!methodCall) return []
 
-  const methodName = state.stackAfterExecution[0]?.method
+  const methodName = state.stackAfterExecution.at(-1)?.method
   return [createEntry(
     `state:${state.stateIndex}:call`,
     getCallIcon(methodName),
     options.formatter.formatCall(traceIndex),
     { kind: 'call', methodName },
+    // A call entry is drawn at the caller's depth, not one level deeper in the new frame (see `getIndentStyle`).
     true
   )]
 }
@@ -472,9 +539,14 @@ function buildLocalEntries (
   traceIndex: number,
   methodCall: boolean
 ): FilteredHistoryEntry[] {
+  // In a call step, the only changed locals are the new method's parameters, and the call entry already shows them
+  // as its arguments, for example `Constructor: new Node(value=3)`.
   if (methodCall) return []
 
-  return state.stackAfterExecution.flatMap((stackFrame, stackIndex) => {
+  // The current (innermost) frame's entries come first. A frame's index in the stack is its depth (main is 0).
+  const framesFromTop = state.stackAfterExecution.map((stackFrame, depth) => ({ stackFrame, depth })).reverse()
+  return framesFromTop.flatMap(({ stackFrame, depth }) => {
+    // The top frame is shown (see `buildEntriesForState`), but a caller below it may be hidden.
     if (!options.isShownMethod(stackFrame.class, stackFrame.displaySignature)) return []
 
     return stackFrame.localVariables.flatMap((localVariable, localIndex) => {
@@ -487,13 +559,47 @@ function buildLocalEntries (
         traceIndex
       )
       return [createEntry(
-        `state:${state.stateIndex}:local:${stackIndex}:${localIndex}:${localVariable.name}`,
+        `state:${state.stateIndex}:local:${depth}:${localIndex}:${localVariable.name}`,
         'local',
         `${localVariable.name} = ${value}`,
         { kind: 'assignment', names: localVariable.name, value }
       )]
     })
   })
+}
+
+/**
+ * Builds one entry for the initial value of every static field that exists when the program starts. Their
+ * declarations set them before `main` runs, so the steps never show these writes; the entries name the
+ * declaration's line instead of the first executed line, which did not write them.
+ *
+ * @param options - Shared dataset construction dependencies.
+ * @param state - The first processed trace state.
+ * @returns Initial static-field entries, before the entries of the first step.
+ */
+function buildInitialStaticFieldEntries (
+  options: HistoryDatasetOptions,
+  state: ProcessedTraceState
+): FilteredHistoryEntry[] {
+  if (!options.showFieldAssignments) return []
+
+  // The statics of JDK classes are left out, as in `buildStaticFieldEntries`.
+  return state.loadedClassesBeforeExecution
+    .filter(loadedClass => !loadedClass.isHeapTraversalStop)
+    .flatMap((loadedClass, loadedClassIndex) =>
+      loadedClass.staticFields.map((staticField, staticFieldIndex) => {
+        const value = options.formatter.formatValue(staticField.value, state.heapBeforeExecution, staticField.type, 0)
+        return {
+          ...createEntry(
+            `initial:static:${loadedClassIndex}:${staticFieldIndex}:${staticField.name}`,
+            'static-field',
+            `${getDisplayClassName(loadedClass.class)}.${staticField.name} = ${value}`,
+            { kind: 'assignment', names: getStaticFieldTargets(loadedClass.class, staticField.name), value }
+          ),
+          location: options.getStaticFieldDeclaration(loadedClass.class, staticField.name)
+        }
+      })
+    )
 }
 
 /**
@@ -511,14 +617,13 @@ function buildStaticFieldEntries (
 ): FilteredHistoryEntry[] {
   if (!options.showFieldAssignments) return []
 
+  // The statics of JDK classes (heap traversal stops, such as `java.util.Properties`) can change inside the JDK
+  // while the program calls it. The program does not write them itself, so listing them would only add noise.
   return state.loadedClassesAfterExecution
     .filter(loadedClass => !loadedClass.isHeapTraversalStop)
     .flatMap((loadedClass, loadedClassIndex) =>
       loadedClass.staticFields.flatMap((staticField, staticFieldIndex) => {
-        if (!staticField.changed ||
-          isStrangeStaticChange(staticField, loadedClass.class, state)) {
-          return []
-        }
+        if (!staticField.changed) return []
 
         const value = options.formatter.formatValue(
           staticField.value,
@@ -542,7 +647,17 @@ function buildStaticFieldEntries (
 
 /**
  * Builds changed object-field and array-element entries for a processed trace
- * state.
+ * state. The internal array that holds a String's characters is skipped: the
+ * program never writes it, and the String's own entry already shows its value.
+ * Heap items that the backend kept although nothing refers to them (`faked`,
+ * right after a method returned) are included: their fields and elements count
+ * as changed only when the returning method changed them, as the one-line
+ * constructor `Node(int v) { this.value = v; }` does.
+ * The fields of an object that a constructor call in this state creates hold
+ * the default values that Java sets before the constructor runs. They are
+ * listed only with `showObjectInitialization`, one level deeper as init steps,
+ * as array init steps are; otherwise the constructor's call entry already
+ * shows the new object.
  *
  * @param options - Shared dataset construction dependencies.
  * @param state - Processed trace state to convert.
@@ -554,14 +669,26 @@ function buildHeapEntries (
   state: ProcessedTraceState,
   traceIndex: number
 ): FilteredHistoryEntry[] {
-  return state.heapAfterExecution.flatMap(heapItem => {
-    if (heapItem.faked) return []
-    if (heapItem.kind === 'HeapObject') {
-      return options.showFieldAssignments
-        ? buildObjectFieldEntries(options, state, traceIndex, heapItem)
-        : []
+  const stringBackingArrayIds = new Set<number>()
+  for (const heapItem of state.heapAfterExecution.values()) {
+    if (heapItem.kind === 'HeapString' && heapItem.charArr.value.kind === 'ReferenceVal') {
+      stringBackingArrayIds.add(heapItem.charArr.value.reference)
     }
+  }
+
+  const createdObjectId = getConstructedObjectId(state)
+  return [...state.heapAfterExecution.values()].flatMap(heapItem => {
+    if (heapItem.kind === 'HeapObject') {
+      if (!options.showFieldAssignments) return []
+      // An existing object: its changed fields are writes of the program.
+      if (heapItem.id !== createdObjectId) return buildObjectFieldEntries(options, state, traceIndex, heapItem)
+      // A new object: its fields hold Java's default values, which only "Show Object Init Steps" lists.
+      return options.showObjectInitialization ? buildObjectFieldEntries(options, state, traceIndex, heapItem, 1) : []
+    }
+    // Array elements do not depend on "Show Field Assignments", which is about object fields;
+    // the default values of a new array have their own checkbox (see `buildArrayElementEntries`).
     if (heapItem.kind === 'HeapArray') {
+      if (stringBackingArrayIds.has(heapItem.id)) return []
       return buildArrayElementEntries(options, state, traceIndex, heapItem)
     }
     return []
@@ -575,16 +702,20 @@ function buildHeapEntries (
  * @param state - Processed trace state containing the object.
  * @param traceIndex - Zero-based index of the state in the processed trace.
  * @param heapObject - Heap object whose fields should be converted.
+ * @param extraIndent - Extra indent level, 1 for the default values of a new object.
  * @returns Visible object-field entries.
  */
 function buildObjectFieldEntries (
   options: HistoryDatasetOptions,
   state: ProcessedTraceState,
   traceIndex: number,
-  heapObject: Extract<HeapItem, { kind: 'HeapObject' }>
+  heapObject: Extract<HeapItem, { kind: 'HeapObject' }>,
+  extraIndent = 0
 ): FilteredHistoryEntry[] {
   return heapObject.fields.flatMap((field, fieldIndex) => {
-    if (!field.changed || isStrangeFieldChange(field, heapObject, state)) return []
+    // Change detection in `Trace.ts` compares the exact values, so a field marked as changed is a real write, also
+    // when its shortened display text stays the same, as for two doubles that start with `0.300000`.
+    if (!field.changed) return []
 
     const value = options.formatter.formatValue(field.value, state.heapAfterExecution, field.type, traceIndex)
     return [createEntry(
@@ -595,7 +726,9 @@ function buildObjectFieldEntries (
         kind: 'assignment',
         names: options.lookup.getObjectFieldTargets(heapObject, field.name, state),
         value
-      }
+      },
+      false,
+      extraIndent
     )]
   })
 }
@@ -616,6 +749,9 @@ function buildArrayElementEntries (
   heapArray: Extract<HeapItem, { kind: 'HeapArray' }>
 ): FilteredHistoryEntry[] {
   const displayName = options.lookup.getDisplayName(heapArray.id, state)
+  // Every element of a new array counts as changed, because it got its first value (a default or an initializer
+  // such as `{1, 2, 3}`). These entries describe the creation, not separate writes, so they are listed only with
+  // "Show Array Init Steps", indented one level below the step that creates the array.
   const arrayInitialization = isArrayInitialization(state, heapArray.id)
   if (!options.showArrayInitialization && arrayInitialization) return []
 
@@ -662,6 +798,7 @@ export function findHighlightedHistoryEntries (
   filter: DslFilter | null
 ): ReadonlySet<FilteredHistoryEntry> {
   const highlightedEntries = new Set<FilteredHistoryEntry>()
+  // An empty query, or empty quotes (`""`), highlights nothing.
   if (!filter || filter.kind === 'inactive') return highlightedEntries
 
   const matchesEntry = createHistoryEntryMatcher(filter)
@@ -731,10 +868,9 @@ function createEntry (
  *
  * @param trace - Complete processed trace.
  * @param traceIndex - Zero-based processed-trace index to inspect.
- * @returns `true` for a non-initial entry whose post-execution stack is deeper than its pre-execution stack.
+ * @returns `true` when the post-execution stack is deeper than the pre-execution stack.
  */
 function isMethodCall (trace: readonly ProcessedTraceState[], traceIndex: number): boolean {
-  if (traceIndex === 0) return false
   const executedLine = trace[traceIndex]
   return executedLine.stackAfterExecution.length > executedLine.stackBeforeExecution.length
 }
@@ -750,113 +886,10 @@ function isTopStackFrameShown (
   stack: readonly StackFrame[],
   isShownMethod: HistoryDatasetOptions['isShownMethod']
 ): boolean {
+  // Without a frame (before `main` starts or after it ends) there is no method that could be hidden.
   if (stack.length === 0) return true
-  const frame = stack[0]
+  const frame = stack.at(-1)!
   return isShownMethod(frame.class, frame.displaySignature)
-}
-
-/**
- * Checks whether the post-execution receiver is marked as a synthetic heap
- * item in either heap snapshot.
- *
- * @param state - Processed trace state to inspect.
- * @returns `true` when the receiver's heap item has the `faked` flag.
- */
-function isFakedCall (state: ProcessedTraceState): boolean {
-  const frame = state.stackAfterExecution[0]
-  if (!frame?.this || frame.this.kind !== 'ReferenceVal') return false
-
-  const heapItem = state.heapAfterExecution.find(item => item.id === frame.this?.reference)
-    ?? state.heapBeforeExecution.find(item => item.id === frame.this?.reference)
-  return heapItem?.faked ?? false
-}
-
-/**
- * Detects a static field that is marked as changed although its formatted value
- * is unchanged from the pre-execution state.
- *
- * @param staticField - Post-execution static field.
- * @param className - Class containing the static field.
- * @param state - Processed trace state containing both heap snapshots.
- * @returns `true` when the before and after values are semantically equal.
- */
-function isStrangeStaticChange (
-  staticField: ProcessedTraceState['loadedClassesAfterExecution'][number]['staticFields'][number],
-  className: string,
-  state: ProcessedTraceState
-): boolean {
-  const previousClass = state.loadedClassesBeforeExecution.find(candidate => candidate.class === className)
-  const previousField = previousClass?.staticFields.find(candidate => candidate.name === staticField.name)
-  if (!previousField) return false
-
-  return traceValuesEqual(
-    previousField.value,
-    state.heapBeforeExecution,
-    staticField.value,
-    state.heapAfterExecution
-  )
-}
-
-/**
- * Compares trace values using the same object identity and string-content
- * semantics as processed-trace change detection.
- *
- * @param previousValue - Value before execution.
- * @param previousHeap - Heap snapshot before execution.
- * @param currentValue - Value after execution.
- * @param currentHeap - Heap snapshot after execution.
- * @returns `true` when the values represent the same observable value.
- */
-function traceValuesEqual (
-  previousValue: Val,
-  previousHeap: readonly HeapItem[],
-  currentValue: Val,
-  currentHeap: readonly HeapItem[]
-): boolean {
-  if (previousValue.kind !== currentValue.kind) return false
-  if (previousValue.kind === 'NullVal' && currentValue.kind === 'NullVal') return true
-  if (previousValue.kind === 'PrimitiveVal' && currentValue.kind === 'PrimitiveVal') {
-    return previousValue.primitiveValue === currentValue.primitiveValue
-  }
-  if (previousValue.kind !== 'ReferenceVal' || currentValue.kind !== 'ReferenceVal') return false
-
-  const previousItem = previousHeap.find(item => item.id === previousValue.reference)
-  const currentItem = currentHeap.find(item => item.id === currentValue.reference)
-  if (!previousItem || !currentItem) return previousItem === currentItem
-  if (previousItem.kind !== currentItem.kind) return false
-  if (previousItem.kind === 'HeapString' && currentItem.kind === 'HeapString') {
-    return previousItem.string === currentItem.string
-  }
-  return previousItem.id === currentItem.id
-}
-
-/**
- * Detects an object field that is marked as changed although its underlying
- * value is unchanged from the pre-execution state.
- *
- * @param field - Post-execution object field.
- * @param heapItem - Post-execution heap item containing the field.
- * @param state - Processed trace state containing both heap snapshots.
- * @returns `true` when the before and after values have the same kind and value.
- */
-function isStrangeFieldChange (
-  field: Extract<HeapItem, { kind: 'HeapObject' }>['fields'][number],
-  heapItem: Extract<HeapItem, { kind: 'HeapObject' }>,
-  state: ProcessedTraceState
-): boolean {
-  const previousHeapItem = state.heapBeforeExecution.find(item => item.id === heapItem.id)
-  if (!previousHeapItem || previousHeapItem.kind !== 'HeapObject') return false
-
-  const previousField = previousHeapItem.fields.find(candidate => candidate.name === field.name)
-  if (!previousField || field.value.kind !== previousField.value.kind) return false
-
-  if (field.value.kind === 'PrimitiveVal' && previousField.value.kind === 'PrimitiveVal') {
-    return field.value.vizValue === previousField.value.vizValue
-  }
-  if (field.value.kind === 'ReferenceVal' && previousField.value.kind === 'ReferenceVal') {
-    return field.value.reference === previousField.value.reference
-  }
-  return field.value.kind === 'NullVal' && previousField.value.kind === 'NullVal'
 }
 
 /**
@@ -870,7 +903,8 @@ function isArrayInitialization (
   state: ProcessedTraceState,
   heapObjectId: number
 ): boolean {
-  return !state.heapBeforeExecution.some(item => item.id === heapObjectId)
+  // An array that did not exist before this step was created in it.
+  return !state.heapBeforeExecution.has(heapObjectId)
 }
 
 /**
@@ -881,24 +915,61 @@ function isArrayInitialization (
  */
 export function createHistoryLookup (): HistoryLookup {
   const heapAliasIndexes = new Map<number, HeapAliasIndex>()
+  const heapAliasIndexesBeforeExecution = new Map<number, HeapAliasIndex>()
 
   /**
-   * Retrieves aliases for a heap item, building and caching the state's alias
-   * index on first access.
+   * Retrieves the alias index of a state's stack and heap after or before
+   * execution, building and caching it on first access.
+   *
+   * @param state - Processed trace state that defines the stack and heap graph.
+   * @param beforeExecution - Whether to index the state before execution instead of after it.
+   * @returns The alias index of the requested side of the state.
+   */
+  function getAliasIndex (state: ProcessedTraceState, beforeExecution: boolean): HeapAliasIndex {
+    const cache = beforeExecution ? heapAliasIndexesBeforeExecution : heapAliasIndexes
+    let aliasIndex = cache.get(state.stateIndex)
+    if (!aliasIndex) {
+      aliasIndex = beforeExecution
+        ? buildHeapAliasIndex(state.stackBeforeExecution, state.heapBeforeExecution, {
+          loadedClasses: state.loadedClassesBeforeExecution
+        })
+        : buildHeapAliasIndex(state.stackAfterExecution, state.heapAfterExecution, {
+          loadedClasses: state.loadedClassesAfterExecution
+        })
+      cache.set(state.stateIndex, aliasIndex)
+    }
+    return aliasIndex
+  }
+
+  /**
+   * Finds the aliases for a heap item after execution. When nothing refers to
+   * the item after execution, as for an object right after its constructor
+   * returned but before it is stored in a variable, the aliases before
+   * execution are used, for example `this` inside the constructor.
+   *
+   * @param heapObjectId - ID of the heap item whose aliases are requested.
+   * @param state - Processed trace state that defines the stack and heap graph.
+   * @returns Known source-level paths to the heap item, or an empty array, and
+   *   whether they come from the state before execution.
+   */
+  function findHeapAliases (
+    heapObjectId: number,
+    state: ProcessedTraceState
+  ): { aliases: readonly string[], beforeExecution: boolean } {
+    const aliases = getAliasIndex(state, false).get(heapObjectId)
+    if (aliases && aliases.length > 0) return { aliases, beforeExecution: false }
+    return { aliases: getAliasIndex(state, true).get(heapObjectId) ?? [], beforeExecution: true }
+  }
+
+  /**
+   * Retrieves aliases for a heap item, see `findHeapAliases`.
    *
    * @param heapObjectId - ID of the heap item whose aliases are requested.
    * @param state - Processed trace state that defines the stack and heap graph.
    * @returns Known source-level paths to the heap item, or an empty array.
    */
   function getHeapAliases (heapObjectId: number, state: ProcessedTraceState): readonly string[] {
-    let aliasIndex = heapAliasIndexes.get(state.stateIndex)
-    if (!aliasIndex) {
-      aliasIndex = buildHeapAliasIndex(state.stackAfterExecution, state.heapAfterExecution, {
-        loadedClasses: state.loadedClassesAfterExecution
-      })
-      heapAliasIndexes.set(state.stateIndex, aliasIndex)
-    }
-    return aliasIndex.get(heapObjectId) ?? []
+    return findHeapAliases(heapObjectId, state).aliases
   }
 
   /**
@@ -932,11 +1003,16 @@ export function createHistoryLookup (): HistoryLookup {
     fieldName: string,
     state: ProcessedTraceState
   ): string[] {
-    const receiverTargets = getHeapAliases(heapItem.id, state)
-      .map(name => `${name}.${fieldName}`)
+    // A user can name a field in three ways: through a variable (`n.value`), through its class for any object of
+    // that class (`Node.value`), or as `this<Node>.value` for writes through `this` inside the class, such as in a
+    // constructor. Each entry lists all names that apply, so any of them finds it.
+    const { aliases, beforeExecution } = findHeapAliases(heapItem.id, state)
+    const receiverTargets = aliases.map(name => `${name}.${fieldName}`)
     const classTargets = getClassNames(heapItem.type)
       .map(name => `${name}.${fieldName}`)
-    const thisReference = state.stackAfterExecution[0]?.this
+    // `this` belongs to the same stack as the aliases.
+    const stack = beforeExecution ? state.stackBeforeExecution : state.stackAfterExecution
+    const thisReference = stack.at(-1)?.this
     const typedThisTargets = thisReference?.kind === 'ReferenceVal' && thisReference.reference === heapItem.id
       ? getClassNames(heapItem.type).map(name => `this<${name}>.${fieldName}`)
       : []
@@ -953,12 +1029,17 @@ export function createHistoryLookup (): HistoryLookup {
    */
   function getDisplayName (heapObjectId: number, state: ProcessedTraceState): string {
     const names = getHeapAliases(heapObjectId, state)
+    // An object that no variable refers to, before or after the step, has no name the program uses.
     if (names.length === 0) return 'Unknown'
+    // The shortest path is the easiest to read, for example `node` rather than `list.head.next`.
     return names.reduce((shortest, name) => name.length < shortest.length ? name : shortest)
   }
 
   return {
-    clear: () => heapAliasIndexes.clear(),
+    clear: () => {
+      heapAliasIndexes.clear()
+      heapAliasIndexesBeforeExecution.clear()
+    },
     getArrayElementTargets,
     getDisplayName,
     getObjectFieldTargets

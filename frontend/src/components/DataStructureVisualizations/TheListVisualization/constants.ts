@@ -1,9 +1,3 @@
-export const LOCAL_STORAGE = {
-  nextName: 'LIST_nextName',
-  valName: 'LIST_valName',
-  prevName: 'LIST_prevName'
-}
-
 export const HTML = {
   ids: {
     parentDiv: 'list-div',
@@ -42,6 +36,11 @@ export const HTML = {
       name: 'pointer-name',
       text: 'pointer-text',
       parent: 'pointer-parent'
+    },
+    hovered: {
+      field: 'hovered',
+      pointer: 'hovered-pointer',
+      ref: 'hovered-ref'
     },
     highlighted: {
       field: 'highlighted',

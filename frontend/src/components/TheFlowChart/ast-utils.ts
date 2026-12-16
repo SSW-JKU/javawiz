@@ -145,20 +145,29 @@ export function uuidToDomId (uuid: string): string {
 /**
  * create an inlined Function map containing all methods on the current stack
  * @param methods the global set of classes (i.e. all defined classes)
- * @param stackFrameMethods the call sites (method name + class name + line number) on the current stack
+ * @param stackFrameMethods the call sites (method name + class name + line number) on the current stack, `main` first
  * @returns the inlined Function map
  */
 export function createTempInlinedFnMap (classes: Class[], stackFrameMethods: CallSite[]): InlinedFnMap {
   const tempInlined: InlinedFnMap = new Map()
-  let current = classes.filter(c => c.name === stackFrameMethods.at(-1)!.class)
+  const main = classes.filter(c => c.name === stackFrameMethods[0].class)
     .flatMap(c => c.methods)
     .find(m => m.name === 'main')
-  if (!current) {
+  if (!main) {
     console.warn('Could not find main method in flowchart AST.')
     return tempInlined
   }
+  let current: Method = main
   let idExt: string[] = [] // uuid of inlined methods gets extended by uuids of method call expressions
-  for (let i = stackFrameMethods.length - 1; i > 0; i--) {
+  // Each frame's line is the call that entered the next frame, from `main` up to the current frame.
+  for (let i = 0; i < stackFrameMethods.length - 1; i++) {
+    const callerLine = stackFrameMethods[i].line
+    if (callerLine < current.begin || current.end < callerLine) {
+      // The caller is a constructor stopped on a field initializer or an instance initializer block of its class,
+      // for example `int b = twice(2);`. Java runs them inside every constructor, but they lie outside the
+      // constructor's body, so its flowchart has no node to draw the called method in. Stop inlining here.
+      break
+    }
     const callSites = descendentsWithMethodCalls(current)
       .filter(n => {
         const doWhileConditionCall = n.kind === 'Conditional' && n.type === 'DO_WHILE' && n.end === stackFrameMethods[i].line
@@ -172,11 +181,16 @@ export function createTempInlinedFnMap (classes: Class[], stackFrameMethods: Cal
     the method has been called within this line.
     */
 
-    const callSite = stackFrameMethods[i - 1]
+    const callSite = stackFrameMethods[i + 1]
     const mce = callSites.flatMap(cs => cs.methodCallExpressions)
       .find(mc => mc.name === callSite.method)
     if (!mce) {
-      console.error('MethodCallExpression not found')
+      // A constructor stopped on its opening brace runs the `super();` that Java adds. The backend leaves it out of
+      // the syntax tree when the constructor it calls has its steps hidden (JW-937), for example the implicit
+      // constructor of `class A { int a = twice(1); }`, which is on the stack while `twice` runs. There is no call to
+      // draw it at, so stop here, as for a step on a field initializer above.
+      const inAddedSuperCall = current.name === '<init>' && callSite.method === '<init>' && callerLine <= current.body.begin
+      if (!inAddedSuperCall) console.error('MethodCallExpression not found')
       break
     }
     const uuid = idExt.length > 0 ? ([mce.uuid, ...idExt].join('@')) : mce.uuid
@@ -186,8 +200,16 @@ export function createTempInlinedFnMap (classes: Class[], stackFrameMethods: Cal
       console.error(`class ${callSite.class} not found`)
       break
     }
-    current = clazz.methods
-      .find(m => m.name === callSite.method && m.begin <= callSite.line && callSite.line <= m.end)!
+    // A constructor stopped on a field initializer or initializer block is on a line outside every method, for
+    // example on `int extra = 2;` in `class Sub { int extra = 2; Sub(int v) { super(v); } }`. Then take the
+    // method the call names: for `new Sub(3)` or `super(v)`, the backend lists exactly the constructor javac chose.
+    const callee = clazz.methods.find(m => m.name === callSite.method && m.begin <= callSite.line && callSite.line <= m.end) ??
+      clazz.methods.find(m => m.name === callSite.method && mce.candidates.includes(m.uuid))
+    if (!callee) {
+      console.error(`method ${callSite.method} of class ${callSite.class} not found`)
+      break
+    }
+    current = callee
     idExt = [mce.uuid, ...idExt]
 
     tempInlined.set(uuid, current)

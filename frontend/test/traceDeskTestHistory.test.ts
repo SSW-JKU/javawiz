@@ -23,3 +23,7 @@ test('Desk Test shows a static reference after it is assigned a different object
 test('Desk Test shows a changed static when another class has a static with the same name', async () => {
   await runSupport('runDeskTestStaticSameNameAssertions')
 })
+
+test('Tabular View method headers stand for the call of their own frame', async () => {
+  await runSupport('runDeskTestMethodCallAssertions')
+})

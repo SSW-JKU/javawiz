@@ -2,10 +2,13 @@ import type { EdgeStyle } from './ReferenceEdge'
 
 /**
  * The hover-dependent styles of one Memory View rendering, keyed by SVG id: the background color of
- * every table cell with an id, and the color and width of every reference edge.
+ * every table cell with an id, the text color of every such cell that starts with a `<font color>`
+ * (for example a heap item header, whose title turns dark on the hovered light orange),
+ * and the color and width of every reference edge.
  */
 export interface HoverStyles {
   readonly cells: ReadonlyMap<string, string>
+  readonly texts: ReadonlyMap<string, string>
   readonly edges: ReadonlyMap<string, EdgeStyle>
 }
 
@@ -13,6 +16,8 @@ const TABLE_CELL = /<td\b[^>]*>/g
 // Cell ids are injected as title="id=&quot;<id>&quot; ..." (see injectedTitleAttributes).
 const INJECTED_CELL_ID = /\btitle="id=&quot;(.*?)&quot;/
 const CELL_BACKGROUND = /\bbgcolor="([^"]*)"/
+// A cell whose content starts with a font element, e.g. `<td …>\n  <font color="#ffffff"><b>Example</b></font>`.
+const CELL_WITH_TEXT_COLOR = /(<td\b[^>]*>)\s*<font\b[^>]*\bcolor="([^"]*)"/g
 // Matches the attributes written by renderReferenceEdge.
 const REFERENCE_EDGE = /\[id="([^"]+)" color="([^"]+)" penwidth="([^"]+)"\]/g
 
@@ -39,18 +44,24 @@ export function hoverStylesFromDot (dot: string): HoverStyles {
     if (id !== undefined && color !== undefined)
       cells.set(decodeInjectedValue(id), color)
   }
+  const texts = new Map<string, string>()
+  for (const [, cell, color] of dot.matchAll(CELL_WITH_TEXT_COLOR)) {
+    const id = INJECTED_CELL_ID.exec(cell)?.[1]
+    if (id !== undefined)
+      texts.set(decodeInjectedValue(id), color)
+  }
   const edges = new Map<string, EdgeStyle>()
   for (const [, id, color, penwidth] of dot.matchAll(REFERENCE_EDGE))
     edges.set(id, { color, penwidth })
-  return { cells, edges }
+  return { cells, texts, edges }
 }
 
 /**
  * Changes the SVG produced from the `drawn` styles so that it shows the `next` styles, without a new Graphviz
  * layout. Only entries that differ are touched; elements missing from `elementsById` are skipped.
  *
- * Graphviz draws a cell background as a filled polygon and its border with `fill="none"`. An edge consists of
- * its path, an open dot at the tail (`fill="none"`), and a filled arrowhead.
+ * Graphviz draws a cell background as a filled polygon and its border with `fill="none"`; the cell's text is in the
+ * same group. An edge consists of its path, an open dot at the tail (`fill="none"`), and a filled arrowhead.
  */
 export function applyHoverStyles (elementsById: ReadonlyMap<string, Element>, drawn: HoverStyles, next: HoverStyles): void {
   for (const [id, color] of next.cells) {
@@ -61,6 +72,12 @@ export function applyHoverStyles (elementsById: ReadonlyMap<string, Element>, dr
         if (polygon.getAttribute('fill') !== 'none')
           polygon.setAttribute('fill', color)
       })
+  }
+  for (const [id, color] of next.texts) {
+    if (drawn.texts.get(id) === color)
+      continue
+    elementsById.get(id)?.querySelectorAll('text')
+      .forEach(text => text.setAttribute('fill', color))
   }
   for (const [id, style] of next.edges) {
     const drawnStyle = drawn.edges.get(id)

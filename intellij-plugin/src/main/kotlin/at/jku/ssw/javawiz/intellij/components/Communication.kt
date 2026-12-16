@@ -1,12 +1,15 @@
 package at.jku.ssw.javawiz.intellij.components
 
 import at.jku.ssw.javawiz.intellij.general.ConsoleMessage
+import at.jku.ssw.javawiz.intellij.general.DiagnosticsResponseData
 import at.jku.ssw.javawiz.intellij.general.FrontendMessage
+import at.jku.ssw.javawiz.intellij.general.GetDiagnosticsData
 import at.jku.ssw.javawiz.intellij.general.Globals
 import at.jku.ssw.javawiz.intellij.general.Response
 import at.jku.ssw.javawiz.intellij.service.project.JavaWizProjectService
 import at.jku.ssw.javawiz.intellij.service.project.LogSource
 import at.jku.ssw.javawiz.intellij.service.project.LoggerProjectService
+import com.intellij.openapi.application.ApplicationInfo
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import io.ktor.server.application.*
@@ -139,7 +142,8 @@ class Communication(project: Project) : Component(project) {
                 send(Frame.Text(response))
 
                 // Log the sent frame (for debugging purposes)
-                project.service<LoggerProjectService>().log(LogSource.COMMUNICATION, "Sent frame: $response")
+                val sentText = if (frontendMessage.kind == Globals.Strings.MESSAGE_KIND_GET_DIAGNOSTICS) "diagnostics" else response
+                project.service<LoggerProjectService>().log(LogSource.COMMUNICATION, "Sent frame: $sentText")
               } catch (e: Exception) {
                 project.service<LoggerProjectService>()
                   .log(LogSource.COMMUNICATION, "Message could not be parsed: $e")
@@ -215,6 +219,26 @@ class Communication(project: Project) : Component(project) {
 
         Globals.Strings.MESSAGE_KIND_GET_FILE_CONTENTS -> response =
           project.service<JavaWizProjectService>().getFileContents(message)
+
+        Globals.Strings.MESSAGE_KIND_GET_DIAGNOSTICS -> {
+          val ide = ApplicationInfo.getInstance()
+          val diagnostics = Json.encodeToString(
+            DiagnosticsResponseData(
+              message = message,
+              result = Globals.Strings.MESSAGE_RESULT_SUCCESS,
+              data = GetDiagnosticsData(
+                integration = "intellij-plugin",
+                ide = ide.versionName,
+                ideVersion = ide.fullVersion,
+                extensionVersion = Globals.Props.PLUGIN_VERSION,
+                log = project.service<LoggerProjectService>().readSessionLog()
+              )
+            )
+          )
+          // Log only the size: logging the response itself would copy the whole log into the log.
+          project.service<LoggerProjectService>().log(LogSource.COMMUNICATION, "Sending diagnostics (${diagnostics.length} characters)")
+          return diagnostics
+        }
 
         Globals.Strings.MESSAGE_KIND_CONSOLE_ENABLED -> project.service<JavaWizProjectService>()
           .setWritingEnabled(message.consoleEnabled ?: false)

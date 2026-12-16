@@ -22,6 +22,23 @@ data class ResponseData(
   val data: GetFileContentsData,
 )
 
+/** The plugin's answer to the frontend's `getDiagnostics` message; the bug report attaches it. */
+@Serializable
+data class GetDiagnosticsData(
+  val integration: String,
+  val ide: String,
+  val ideVersion: String,
+  val extensionVersion: String,
+  val log: String,
+)
+
+@Serializable
+data class DiagnosticsResponseData(
+  val message: FrontendMessage,
+  val result: String,
+  val data: GetDiagnosticsData,
+)
+
 @Serializable
 data class ConsoleMessage(
   val kind: String,
